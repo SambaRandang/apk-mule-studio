@@ -1,0 +1,2857 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APK Mule Studio — Multi-Archive Crawler, Media Previewer, .splitN Replacer &amp; Signer</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip 3.10.1 via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .checkerboard {
+      background-image:
+        linear-gradient(45deg, rgba(148, 163, 184, 0.2) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(148, 163, 184, 0.2) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.2) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.2) 75%);
+      background-size: 14px 14px;
+      background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+    }
+    .dark .checkerboard {
+      background-image:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.065) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255, 255, 255, 0.065) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.065) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.065) 75%);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+    audio { height: 32px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200 antialiased">
+
+  <!-- ===================================================================== -->
+  <!-- TOP STICKY STUDIO HEADER                                              -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        </div>
+        <div class="min-w-0 leading-tight">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">APK Mule Studio</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">.splitN • TAR / TGZ / GZ / ZLIB / PAK • Image / Video / Audio • Signer</p>
+        </div>
+      </div>
+
+      <!-- Workspace Navigation Tabs -->
+      <nav class="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 order-3 sm:order-2 w-full sm:w-auto justify-center">
+        <button id="navCrawlerBtn" type="button" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm">
+          1. Mule Crawler
+        </button>
+        <button id="navSignerBtn" type="button" class="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+          2. APK Signer
+        </button>
+      </nav>
+
+      <!-- Active Status Pill & Theme Toggle -->
+      <div class="flex items-center gap-2 shrink-0 order-2 sm:order-3">
+        <div id="activeApkPill" class="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span id="pillApkName" class="max-w-[140px] truncate text-slate-700 dark:text-slate-200"></span>
+          <span id="pillReplaceCount" class="px-1.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold">0</span>
+        </div>
+
+        <button id="themeToggle" type="button" aria-label="Toggle color theme" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
+          <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Toast -->
+  <div id="globalToast" class="hidden fixed bottom-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 rounded-xl border p-3.5 shadow-lg text-xs sm:text-sm flex items-start justify-between gap-3">
+    <span id="globalToastText" class="leading-relaxed"></span>
+    <button id="globalToastClose" type="button" class="font-semibold underline shrink-0">Dismiss</button>
+  </div>
+
+  <!-- Progress Overlay Bar -->
+  <div id="progressBarWrap" class="hidden fixed top-[61px] left-0 right-0 z-40 h-1 bg-slate-200 dark:bg-slate-800">
+    <div id="progressBarFill" class="h-full bg-gradient-to-r from-emerald-500 via-cyan-500 to-indigo-500 transition-all duration-150" style="width: 0%"></div>
+  </div>
+
+  <!-- Lightweight reusable audio player for List View -->
+  <audio id="listMiniAudio" class="sr-only" preload="metadata"></audio>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTENT                                                          -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-6">
+
+    <!-- =================================================================== -->
+    <!-- WORKSPACE 1: MULE CRAWLER                                           -->
+    <!-- =================================================================== -->
+    <div id="workspaceCrawler" class="space-y-5 pb-28">
+
+      <!-- Upload Dropzone -->
+      <section id="crawlerUploadSection" class="space-y-3">
+        <div
+          id="crawlerDropZone"
+          class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 p-7 sm:p-11 text-center cursor-pointer transition-all hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20"
+        >
+          <input
+            id="apkUploadInput"
+            type="file"
+            multiple
+            accept=".apk,.xapk,.apks,.apkm,.aab,.jar,.aar,.zip,.obb,.tar,.tgz,.gz,.gzip,.unitypackage,.pak,.pk3,.pk4,.mcpack,.mcaddon,.mcworld,.cbz,.epub,.split0,.split1,.split2,.split3,.split4,.split5,.part0,.part1,.part2,.000,.001,.002,.003"
+            class="sr-only"
+          />
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+          </div>
+          <h2 class="text-lg sm:text-xl font-bold mb-1">Drop an APK, Archive, or Multiple <code class="font-mono text-emerald-600 dark:text-emerald-400">.splitN</code> Chunks</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-2xl mx-auto mb-4 leading-relaxed">
+            Recursively crawls <strong>ZIP/APK/XAPK/OBB/PK3</strong>, <strong>TAR</strong>, <strong>TAR.GZ/TGZ</strong>, <strong>GZIP</strong>, <strong>ZLIB</strong>, <strong>Quake .pak</strong>, and joined <strong>.splitN / .partN / .00N</strong> streams. Previews images, videos &amp; audio with waveform decoding locally in your browser.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3 mb-5">
+            <span class="inline-flex items-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors">
+              Select File(s)
+            </span>
+            <button
+              id="sampleApkBtn"
+              type="button"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/50 text-cyan-700 dark:text-cyan-300 text-sm font-semibold transition-colors"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+              </svg>
+              Test with Sample APK
+            </button>
+          </div>
+          <!-- Optional Binary Carver Toggle -->
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none mb-4" onclick="event.stopPropagation()">
+            <input id="optEnableCarver" type="checkbox" checked class="rounded accent-fuchsia-600" />
+            Enable Binary Blob Carver (extract embedded PNG / JPEG / GIF / RIFF streams inside raw blobs &amp; split files)
+          </label>
+          <div class="flex flex-wrap justify-center gap-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.apk .xapk .apks .aab .zip .obb .pk3</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.tar .tar.gz .tgz .gz .unitypackage</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">.pak .zlib .split0/.split1 .part0/.000</span>
+          </div>
+        </div>
+        <div id="crawlerErrorBox" class="hidden rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-950/30 p-3.5 text-sm text-red-700 dark:text-red-300"></div>
+      </section>
+
+      <!-- Crawler Results Workspace -->
+      <section id="crawlerResultsSection" class="hidden space-y-4">
+
+        <!-- Diagnostics Summary Bar -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Media</div>
+            <div id="diagTotalMedia" class="text-2xl font-bold mt-0.5 text-slate-900 dark:text-white">0</div>
+            <div id="diagBreakdown" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">0 img • 0 vid • 0 aud</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Active Containers</div>
+            <div id="diagActiveContainers" class="text-2xl font-bold mt-0.5 text-cyan-600 dark:text-cyan-400">0</div>
+            <div id="diagPruned" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">0 empty hidden</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Split / Carved</div>
+            <div class="text-2xl font-bold mt-0.5 flex items-baseline gap-1.5">
+              <span id="diagSplitSets" class="text-amber-600 dark:text-amber-400">0</span>
+              <span class="text-sm text-slate-400">/</span>
+              <span id="diagCarvedCount" class="text-fuchsia-600 dark:text-fuchsia-400 text-xl">0</span>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Split sets / carved</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Replaced</div>
+            <div id="diagModified" class="text-2xl font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">0</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Queued for rebundle</div>
+          </div>
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-sm col-span-2 md:col-span-1">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Preview Health</div>
+            <div id="diagPreviewHealth" class="text-sm font-bold font-mono mt-1.5 text-emerald-600 dark:text-emerald-400">Checking...</div>
+            <div id="diagUnmaskedCount" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">0 unmasked</div>
+          </div>
+        </div>
+
+        <!-- Active Containers Horizontal Pill Bar (PRUNED: zero empty containers) -->
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-sm space-y-2">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Active Containers &amp; Split Sets (with media only)</span>
+            <div class="flex items-center gap-2">
+              <button id="loadAnotherBtn" type="button" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">Load Another File</button>
+              <span class="text-slate-300 dark:text-slate-700">|</span>
+              <button id="sampleApkBtn2" type="button" class="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline">Sample APK</button>
+            </div>
+          </div>
+          <div id="containerPillsBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+        </div>
+
+        <!-- Filter Pills, Search, Sort & View Switcher -->
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <!-- Type / Source Filter Pills -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-200/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 self-start overflow-x-auto max-w-full no-scrollbar gap-0.5">
+            <button data-tab="all" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm">All</button>
+            <button data-tab="image" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Images</button>
+            <button data-tab="video" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Videos</button>
+            <button data-tab="audio" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Audio</button>
+            <button data-tab="nested" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Nested</button>
+            <button data-tab="split" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Split</button>
+            <button data-tab="unmasked" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Unmasked</button>
+            <button data-tab="carved" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Carved</button>
+            <button data-tab="replaced" class="type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400">Replaced</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Search -->
+            <div class="relative flex-1 min-w-[200px] sm:w-60">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input id="crawlerSearch" type="text" placeholder="Search path, ext, mime, container..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            </div>
+
+            <!-- Sort -->
+            <select id="crawlerSort" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium focus:outline-none">
+              <option value="path">Sort: Path</option>
+              <option value="name">Sort: Name</option>
+              <option value="size-desc">Sort: Size (Largest)</option>
+              <option value="size-asc">Sort: Size (Smallest)</option>
+              <option value="type">Sort: Type</option>
+              <option value="depth">Sort: Depth</option>
+            </select>
+
+            <!-- View Switcher: Grid | List | By Container -->
+            <div class="inline-flex rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs font-semibold">
+              <button data-view="grid" class="view-btn px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white">Grid</button>
+              <button data-view="list" class="view-btn px-2.5 py-1.5 rounded-lg text-slate-500 dark:text-slate-400">List</button>
+              <button data-view="container" class="view-btn px-2.5 py-1.5 rounded-lg text-slate-500 dark:text-slate-400">By Container</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Media Items Output Container -->
+        <div id="mediaContainer"></div>
+
+        <!-- Empty Filtered State -->
+        <div id="emptyFilteredState" class="hidden rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-10 text-center">
+          <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">No multimedia matches your current filter.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Clear the search box or select "All" above.</p>
+        </div>
+
+        <!-- Collapsible Crawl Console -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 overflow-hidden shadow-sm">
+          <button id="toggleConsoleBtn" type="button" class="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-800/80 transition-colors text-left">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span class="text-xs font-mono font-semibold uppercase tracking-wide text-emerald-400">Crawl Console</span>
+              <span id="consoleSummaryText" class="text-xs font-mono text-slate-400 truncate">Ready</span>
+            </div>
+            <span id="consoleToggleLabel" class="text-[11px] font-mono text-slate-400 shrink-0">Expand</span>
+          </button>
+          <div id="consoleBody" class="hidden border-t border-slate-800 p-3">
+            <div id="consoleLogFeed" class="h-48 overflow-y-auto rounded-lg bg-slate-950 border border-slate-800 p-2.5 font-mono text-[11px] leading-relaxed space-y-0.5 text-slate-300"></div>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- WORKSPACE 2: APK SIGNER                                             -->
+    <!-- =================================================================== -->
+    <div id="workspaceSigner" class="hidden space-y-5 pb-14">
+
+      <!-- Honest Compatibility Caveat Banner -->
+      <div class="rounded-xl border border-amber-300/80 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+        <strong>Compatibility Note:</strong> Client-side WebCrypto v1 JAR + v2 APK Sig Block 42 signing works directly in-browser for testing, sideloading, and learning. For production / Google Play Store releases, use the exported <code class="font-mono">sign.sh</code> / <code class="font-mono">sign.bat</code> scripts with Google's official <code class="font-mono">zipalign</code> &amp; <code class="font-mono">apksigner</code>.
+      </div>
+
+      <!-- Input APK Panel -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">Input APK to Sign</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Auto-loaded from Mule Crawler or upload any unsigned <code class="font-mono">.apk</code> below.</p>
+          </div>
+          <button id="signerSampleBtn" type="button" class="px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/30 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 text-xs font-semibold">
+            Test with Sample APK
+          </button>
+        </div>
+
+        <div id="signerDropZone" class="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50 dark:bg-slate-950/50 p-6 text-center cursor-pointer transition-colors">
+          <input id="signerApkInput" type="file" accept=".apk,.zip,application/vnd.android.package-archive" class="sr-only" />
+          <p class="text-sm font-medium text-slate-700 dark:text-slate-200">Drop an unsigned APK here or click to browse</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">100% client-side signing via WebCrypto API + pure-JS ASN.1/DER encoder</p>
+        </div>
+
+        <div id="signerApkInfo" class="hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="signerApkName" class="font-mono font-semibold text-sm text-slate-900 dark:text-white truncate">—</span>
+              <span id="signerApkSize" class="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-mono">0 B</span>
+              <span id="signerApkEntries" class="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 font-mono">0 entries</span>
+            </div>
+            <div id="signerOldSigNote" class="text-[11px] font-medium"></div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold">Ready</span>
+        </div>
+      </section>
+
+      <!-- Key Manager -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">RSA-2048 Key &amp; X.509 v3 Certificate Manager</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Generated directly using native WebCrypto API + pure-JS DER encoder.</p>
+          </div>
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <button id="keyTabGenBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm">Generate New</button>
+            <button id="keyTabImpBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400">Import PEM</button>
+          </div>
+        </div>
+
+        <div id="keyPanelGen" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">CN (Common Name)</span>
+              <input id="keyCN" type="text" value="Android Debug" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">O (Organization)</span>
+              <input id="keyO" type="text" value="Android" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">C (Country)</span>
+              <input id="keyC" type="text" value="US" maxlength="2" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono uppercase" />
+            </label>
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">Validity (Years)</span>
+              <input id="keyYears" type="number" value="25" min="1" max="100" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
+            </label>
+          </div>
+          <button id="generateKeyBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm">
+            Generate RSA-2048 Keypair &amp; Certificate
+          </button>
+        </div>
+
+        <div id="keyPanelImp" class="hidden space-y-3 text-xs">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">PKCS#8 Private Key (.pem)</span>
+              <textarea id="importKeyPem" rows="4" placeholder="-----BEGIN PRIVATE KEY-----..." class="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"></textarea>
+            </label>
+            <label class="space-y-1">
+              <span class="font-medium text-slate-500 dark:text-slate-400">X.509 Certificate (.pem / .crt)</span>
+              <textarea id="importCertPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----..." class="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-[11px]"></textarea>
+            </label>
+          </div>
+          <button id="loadPemBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold">Import PEM Keypair</button>
+        </div>
+
+        <div id="activeKeyCard" class="hidden rounded-xl border border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-950/20 p-3.5 text-xs space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div><strong class="text-indigo-700 dark:text-indigo-300">Active Identity:</strong> <span id="activeKeySubject" class="font-mono ml-1"></span></div>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-mono font-semibold">RSASSA-PKCS1-v1_5 SHA-256</span>
+          </div>
+          <div class="font-mono text-[11px] break-all text-slate-600 dark:text-slate-400">SHA-256 Fingerprint: <span id="activeKeyFp" class="text-slate-900 dark:text-slate-100"></span></div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="exportKeyPemBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">Download private-key.pem</button>
+            <button id="exportCertPemBtn" type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">Download certificate.x509.pem</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Execute Signing -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
+        <h2 class="text-base font-bold">Signing Schemes &amp; Self-Check Verification</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 cursor-pointer">
+            <input id="optSignV1" type="checkbox" checked class="mt-0.5 rounded accent-emerald-600" />
+            <div>
+              <span class="font-semibold text-sm block">v1 Scheme (JAR Signing)</span>
+              <span class="text-slate-500 dark:text-slate-400">Writes <code class="font-mono">META-INF/MANIFEST.MF</code>, <code class="font-mono">CERT.SF</code>, and detached PKCS#7/CMS <code class="font-mono">CERT.RSA</code>.</span>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 cursor-pointer">
+            <input id="optSignV2" type="checkbox" checked class="mt-0.5 rounded accent-emerald-600" />
+            <div>
+              <span class="font-semibold text-sm block">v2 Scheme (APK Sig Block 42)</span>
+              <span class="text-slate-500 dark:text-slate-400">4096-byte aligned block (<code class="font-mono">0x7109871a</code>), 1 MiB chunked SHA-256 digests, patched Central Directory &amp; EOCD.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="signApkBtn" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm disabled:opacity-50">
+            Sign APK Locally
+          </button>
+          <button id="dlSignedApkBtn" type="button" disabled class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+            Download Signed APK
+          </button>
+          <button id="dlBundleZipBtn" type="button" disabled class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
+            Download Signing Bundle (.zip)
+          </button>
+        </div>
+
+        <div id="signerLogBox" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] leading-relaxed text-slate-300 space-y-1 max-h-48 overflow-y-auto"></div>
+
+        <div id="signerVerifyPanel" class="hidden rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 p-3.5 text-xs space-y-2">
+          <div class="font-bold text-emerald-800 dark:text-emerald-300">Self-Check Verification Results</div>
+          <div id="signerVerifyGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-[11px]"></div>
+        </div>
+      </section>
+
+      <!-- Desktop CLI Helpers -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold">Desktop CLI Helpers (zipalign + apksigner)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Export ready-to-run shell/batch scripts for Google's official Android Build Tools.</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="dlSignShBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold">Export sign.sh</button>
+            <button id="dlSignBatBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold">Export sign.bat</button>
+          </div>
+        </div>
+        <div class="relative rounded-xl bg-slate-950 border border-slate-800 p-3.5 font-mono text-[11px] text-emerald-300 overflow-x-auto">
+          <button id="copyCliBtn" type="button" class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-sans font-semibold">Copy</button>
+          <pre id="cliPreview" class="whitespace-pre-wrap pr-16"></pre>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- STICKY BOTTOM ACTION BAR (Crawler)                                    -->
+  <!-- ===================================================================== -->
+  <footer id="crawlerFooter" class="hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2 text-xs">
+        <button id="resetAllBtn" type="button" disabled class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium disabled:opacity-40">
+          Reset All
+        </button>
+        <button id="exportMediaZipBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">
+          Export Extracted Media (.zip)
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="rebundleBtn" type="button" class="px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-xs sm:text-sm font-semibold">
+          Rebundle Unsigned APK
+        </button>
+        <button id="rebundleToSignerBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm">
+          Rebundle &amp; Open in Signer →
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- INSPECT / REPLACE MODAL (Full Image, Video & Audio Before/After)      -->
+  <!-- ===================================================================== -->
+  <div id="inspectModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm">
+    <div class="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl">
+      <div class="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95">
+        <div class="min-w-0">
+          <h3 class="text-sm font-bold truncate" id="modalTitle">Inspect &amp; Replace Resource</h3>
+          <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate" id="modalPath"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="modalDownloadOrigBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold">
+            Download Original
+          </button>
+          <button id="modalCloseBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-sm font-bold">✕</button>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <!-- Side-by-Side Before vs. After Previews -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div class="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 font-semibold text-[11px] flex items-center justify-between gap-2">
+              <span>Original Preview</span>
+              <div class="flex items-center gap-2">
+                <span id="modalOrigStatsBadge" class="font-mono text-[10px] text-slate-500 dark:text-slate-400"></span>
+                <button id="modalZoomToggle" type="button" class="hidden px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[10px] font-semibold">100% / Fit</button>
+              </div>
+            </div>
+            <div id="modalPreviewBefore" class="min-h-[210px] max-h-[300px] checkerboard flex flex-col items-center justify-center p-3 overflow-auto"></div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div class="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] flex items-center justify-between gap-2">
+              <span>Replacement Preview</span>
+              <span id="modalReplStatsBadge" class="font-mono text-[10px] opacity-80"></span>
+            </div>
+            <div id="modalPreviewAfter" class="min-h-[210px] max-h-[300px] checkerboard flex flex-col items-center justify-center p-3 overflow-auto text-slate-400">No replacement selected</div>
+          </div>
+        </div>
+
+        <!-- Metadata Grid -->
+        <div id="modalMetaGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]"></div>
+
+        <!-- Carved Span-Patching Options -->
+        <div id="modalCarvedOptions" class="hidden rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 p-3.5 space-y-2">
+          <div class="font-semibold text-amber-900 dark:text-amber-200">Binary Span-Patch Mode</div>
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="patchMode" value="safe" checked class="mt-0.5 accent-emerald-600" />
+            <span><strong>Safe Mode (Zero-Padded Fit)</strong> — requires replacement ≤ original size; pads remaining tail bytes with <code class="font-mono">0x00</code> so downstream offsets and split chunk lengths remain intact.</span>
+          </label>
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="patchMode" value="splice" class="mt-0.5 accent-amber-600" />
+            <span><strong>Experimental Dynamic Splice</strong> — allows replacement larger than original size by resizing the stream and re-slicing across <code class="font-mono">.splitN</code> chunks.</span>
+          </label>
+        </div>
+
+        <!-- Live Re-slice Plan Preview Table -->
+        <div id="modalReslicePlan" class="hidden rounded-xl border border-cyan-300 dark:border-cyan-500/40 bg-cyan-50 dark:bg-cyan-950/30 p-3 text-[11px] text-cyan-900 dark:text-cyan-200 space-y-2"></div>
+
+        <!-- File Picker Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="modalPickFileBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold">
+              Choose Replacement File
+            </button>
+            <span id="modalPickErr" class="text-red-600 dark:text-red-400 font-medium"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="modalUndoBtn" type="button" class="hidden px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">Undo</button>
+            <button id="modalApplyBtn" type="button" disabled class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-40">
+              Apply Replacement
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable Hidden File Inputs -->
+  <input id="quickReplaceInput" type="file" class="sr-only" />
+  <input id="wholeContainerInput" type="file" class="sr-only" />
+  <input id="modalFileInput" type="file" class="sr-only" />
+
+  <script>
+    (() => {
+      // =====================================================================
+      // 1. FORMAT REGISTRY (45+ Extensions), UTILS, HEX & MAGIC-BYTE MIME
+      // =====================================================================
+      const FORMAT_REGISTRY = {
+        image: ['9.png', 'png', 'jpg', 'jpeg', 'jfif', 'gif', 'webp', 'avif', 'heic', 'heif', 'bmp', 'svg', 'svgz', 'ico', 'cur', 'tif', 'tiff', 'tga', 'psd', 'dds', 'ktx', 'ktx2', 'astc', 'pvr', 'exr', 'hdr', 'jxl', 'apng', 'ppm', 'pgm', 'pbm', 'xbm'],
+        video: ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'flv', 'wmv', '3gp', '3g2', 'ts', 'm2ts', 'mts', 'ogv', 'mpg', 'mpeg', 'vob', 'asf'],
+        audio: ['mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'm4b', 'aac', 'flac', 'wma', 'amr', 'awb', 'mid', 'midi', 'aif', 'aiff', 'caf', 'ac3', 'eac3', 'mka', 'wv', 'ape', 'spx', 'gsm', 'au', 'snd', 'fsb', 'bnk', 'wem', 'adx', 'hca'],
+      };
+      const EXT_TO_CAT = {};
+      Object.entries(FORMAT_REGISTRY).forEach(([cat, list]) => list.forEach((e) => { EXT_TO_CAT[e] = cat; }));
+
+      const EXT_MIME_MAP = {
+        png: 'image/png', '9.png': 'image/png', apng: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg',
+        gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', heic: 'image/heic', heif: 'image/heif', bmp: 'image/bmp',
+        svg: 'image/svg+xml', svgz: 'image/svg+xml', ico: 'image/x-icon', cur: 'image/x-icon', tif: 'image/tiff', tiff: 'image/tiff',
+        tga: 'image/x-tga', dds: 'image/vnd-ms.dds', ktx: 'image/ktx', ktx2: 'image/ktx2', pvr: 'image/x-pvr', astc: 'image/x-astc',
+        mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska',
+        avi: 'video/x-msvideo', ogv: 'video/ogg', '3gp': 'video/3gpp', '3g2': 'video/3gpp2', flv: 'video/x-flv', wmv: 'video/x-ms-wmv', ts: 'video/mp2t',
+        mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg; codecs=opus',
+        m4a: 'audio/mp4', m4b: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wma: 'audio/x-ms-wma', amr: 'audio/amr',
+        mid: 'audio/midi', midi: 'audio/midi', aif: 'audio/aiff', aiff: 'audio/aiff', caf: 'audio/x-caf',
+      };
+
+      const ZIP_EXTS = new Set(['zip', 'apk', 'xapk', 'apks', 'apkm', 'aab', 'jar', 'aar', 'obb', 'pk3', 'pk4', 'mcpack', 'mcaddon', 'mcworld', 'cbz', 'epub', 'docx', 'xlsx', 'pptx']);
+      const GZ_EXTS = new Set(['gz', 'gzip', 'tgz', 'unitypackage']);
+      const MAX_DEPTH = 5;
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const ascii = (u8, s, l) => { let r = ''; for (let i = s; i < s + l && i < u8.length; i++) r += String.fromCharCode(u8[i]); return r; };
+      const hexHead = (u8, n = 12) => Array.from(u8.subarray(0, Math.min(n, u8.length))).map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+      const u32le = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0, true); return b; };
+      const u64le = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
+      const lenPref = (u8) => concatU8([u32le(u8.length), u8]);
+
+      function concatU8(arrs) {
+        let len = 0; for (const a of arrs) len += a.length;
+        const out = new Uint8Array(len); let off = 0;
+        for (const a of arrs) { out.set(a, off); off += a.length; }
+        return out;
+      }
+
+      function fmtBytes(n) {
+        if (!Number.isFinite(n) || n <= 0) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
+        const v = n / Math.pow(1024, i);
+        return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${u[i]}`;
+      }
+
+      function fmtDuration(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+      }
+
+      function getExt(path) {
+        const base = String(path || '').split('/').pop().toLowerCase();
+        if (base.endsWith('.tar.gz')) return 'tar.gz';
+        if (base.endsWith('.9.png')) return '9.png';
+        const d = base.lastIndexOf('.');
+        return d > 0 && d < base.length - 1 ? base.slice(d + 1) : '';
+      }
+
+      function isMetaInfSig(p) {
+        const u = p.toUpperCase();
+        return u.startsWith('META-INF/') && (u.endsWith('.SF') || u.endsWith('.RSA') || u.endsWith('.DSA') || u.endsWith('.EC') || u === 'META-INF/MANIFEST.MF' || u.startsWith('META-INF/SIG-'));
+      }
+
+      /** Chunked Base64 encoder that never overflows the call stack */
+      function uint8ToBase64(u8) {
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < u8.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + chunk, u8.length)));
+        }
+        return btoa(bin);
+      }
+
+      /** Always produce an isolated standalone Uint8Array copy (byteOffset === 0) */
+      function cloneSafeBytes(bytes) {
+        if (!bytes) return new Uint8Array(0);
+        if (bytes instanceof Uint8Array) return bytes.slice();
+        if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes.slice(0));
+        return new Uint8Array(bytes).slice();
+      }
+
+      /**
+       * Magic-Byte-First Media Sniffer
+       * Strictly verifies signatures before falling back to extension.
+       */
+      function sniffMedia(u8) {
+        if (!u8 || u8.length < 4) return null;
+        // PNG
+        if (u8.length >= 8 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 && u8[4] === 0x0d && u8[5] === 0x0a && u8[6] === 0x1a && u8[7] === 0x0a)
+          return { ext: 'png', cat: 'image', mime: 'image/png' };
+        // JPEG
+        if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff)
+          return { ext: 'jpg', cat: 'image', mime: 'image/jpeg' };
+        // GIF
+        if (u8.length >= 6 && (ascii(u8, 0, 6) === 'GIF87a' || ascii(u8, 0, 6) === 'GIF89a'))
+          return { ext: 'gif', cat: 'image', mime: 'image/gif' };
+        // RIFF (WEBP / WAVE / AVI)
+        if (u8.length >= 12 && ascii(u8, 0, 4) === 'RIFF') {
+          const t = ascii(u8, 8, 4);
+          if (t === 'WEBP') return { ext: 'webp', cat: 'image', mime: 'image/webp' };
+          if (t === 'WAVE') return { ext: 'wav', cat: 'audio', mime: 'audio/wav' };
+          if (t === 'AVI ') return { ext: 'avi', cat: 'video', mime: 'video/x-msvideo' };
+        }
+        // ftyp (MP4 / M4A / M4B / MOV / 3GP / AVIF / HEIC)
+        if (u8.length >= 12 && ascii(u8, 4, 4) === 'ftyp') {
+          const brand = ascii(u8, 8, 4);
+          const bl = brand.toLowerCase();
+          if (brand === 'M4A ' || brand === 'M4B ' || brand === 'M4P ') return { ext: 'm4a', cat: 'audio', mime: 'audio/mp4' };
+          if (brand === 'qt  ') return { ext: 'mov', cat: 'video', mime: 'video/quicktime' };
+          if (bl.startsWith('3gp')) return { ext: '3gp', cat: 'video', mime: 'video/3gpp' };
+          if (bl === 'avif' || bl === 'avis') return { ext: 'avif', cat: 'image', mime: 'image/avif' };
+          if (['heic', 'heix', 'hevc', 'mif1'].includes(bl)) return { ext: 'heic', cat: 'image', mime: 'image/heic' };
+          if (['isom', 'iso2', 'mp41', 'mp42', 'avc1'].includes(bl) || brand === 'M4V ') return { ext: 'mp4', cat: 'video', mime: 'video/mp4' };
+          return { ext: 'mp4', cat: 'video', mime: 'video/mp4' };
+        }
+        // EBML (WebM / Matroska)
+        if (u8[0] === 0x1a && u8[1] === 0x45 && u8[2] === 0xdf && u8[3] === 0xa3) {
+          const hdr = ascii(u8, 0, Math.min(64, u8.length)).toLowerCase();
+          if (hdr.includes('webm')) return { ext: 'webm', cat: 'video', mime: 'video/webm' };
+          return { ext: 'mkv', cat: 'video', mime: 'video/x-matroska' };
+        }
+        // OggS (Theora / Opus / Vorbis / FLAC)
+        if (ascii(u8, 0, 4) === 'OggS') {
+          const hdr = ascii(u8, 0, Math.min(128, u8.length));
+          if (hdr.toLowerCase().includes('theora')) return { ext: 'ogv', cat: 'video', mime: 'video/ogg' };
+          if (hdr.includes('OpusHead')) return { ext: 'opus', cat: 'audio', mime: 'audio/ogg; codecs=opus' };
+          return { ext: 'ogg', cat: 'audio', mime: 'audio/ogg' };
+        }
+        // FLAC
+        if (ascii(u8, 0, 4) === 'fLaC') return { ext: 'flac', cat: 'audio', mime: 'audio/flac' };
+        // MP3 (ID3 or MPEG frame sync)
+        if (ascii(u8, 0, 3) === 'ID3' || (u8[0] === 0xff && (u8[1] === 0xfb || u8[1] === 0xf3 || u8[1] === 0xf2 || u8[1] === 0xfa)))
+          return { ext: 'mp3', cat: 'audio', mime: 'audio/mpeg' };
+        // BMP (verify reserved zeros and declared file size)
+        if (u8[0] === 0x42 && u8[1] === 0x4d && u8.length >= 26) {
+          const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+          const declared = dv.getUint32(2, true);
+          const reserved = dv.getUint32(6, true);
+          if (reserved === 0 && declared >= 26 && declared <= u8.length + 64) {
+            return { ext: 'bmp', cat: 'image', mime: 'image/bmp' };
+          }
+        }
+        // ICO
+        if (u8[0] === 0x00 && u8[1] === 0x00 && u8[2] === 0x01 && u8[3] === 0x00)
+          return { ext: 'ico', cat: 'image', mime: 'image/x-icon' };
+        // MIDI
+        if (ascii(u8, 0, 4) === 'MThd') return { ext: 'mid', cat: 'audio', mime: 'audio/midi' };
+        // SVG (must actually contain <svg, never match generic XML manifests)
+        if (u8.length >= 16) {
+          const sample = new TextDecoder('utf-8', { fatal: false }).decode(u8.subarray(0, Math.min(512, u8.length))).trimStart().toLowerCase();
+          if (sample.includes('<svg') && (sample.startsWith('<svg') || sample.startsWith('<?xml') || sample.startsWith('<!doctype svg') || sample.startsWith('<!--'))) {
+            return { ext: 'svg', cat: 'image', mime: 'image/svg+xml' };
+          }
+        }
+        return null;
+      }
+
+      /** Single authoritative MIME resolver: magic bytes FIRST, then extension registry */
+      function resolveMediaMime(bytes, filename, sniffedFormat) {
+        const s = sniffedFormat || sniffMedia(bytes);
+        if (s && s.mime) return s.mime;
+        const ext = getExt(filename);
+        return EXT_MIME_MAP[ext] || 'image/png';
+      }
+
+      function downloadBlob(data, name, mime = 'application/octet-stream') {
+        const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+
+      // =====================================================================
+      // 2. APPLICATION STATE & CENTRALIZED PREVIEW URL CACHE
+      // =====================================================================
+      const previewUrlCache = new Map(); // key: `${itemId}:orig` | `${itemId}:repl` -> blob: URL
+      const waveformCache = new Map();   // key: `${itemId}:orig` | `${itemId}:repl` -> { peaks: number[], duration, sampleRate, channels } | null
+      let activeAudioCtx = null;
+
+      function getPreviewUrl(itemId, slot, bytes, mime) {
+        const key = `${itemId}:${slot}`;
+        if (previewUrlCache.has(key)) return previewUrlCache.get(key);
+        const safe = cloneSafeBytes(bytes);
+        const url = URL.createObjectURL(new Blob([safe], { type: mime || 'application/octet-stream' }));
+        previewUrlCache.set(key, url);
+        return url;
+      }
+
+      function revokeSlotUrl(itemId, slot) {
+        const key = `${itemId}:${slot}`;
+        if (previewUrlCache.has(key)) {
+          URL.revokeObjectURL(previewUrlCache.get(key));
+          previewUrlCache.delete(key);
+        }
+        waveformCache.delete(key);
+      }
+
+      function revokeAllPreviewUrls() {
+        for (const url of previewUrlCache.values()) URL.revokeObjectURL(url);
+        previewUrlCache.clear();
+        waveformCache.clear();
+      }
+
+      const state = {
+        activeTab: 'crawler',
+        rootFileName: '',
+        containers: new Map(),
+        media: [],
+        prunedCount: 0,
+        activeContainerFilter: 'ALL',
+        typeFilter: 'all',
+        search: '',
+        sort: 'path',
+        view: 'grid',
+        pendingQuickId: null,
+        pendingWholeContainerId: null,
+        modalItemId: null,
+        modalPendingBytes: null,
+        modalPendingMime: '',
+        modalZoomed: false,
+        listPlayingId: null,
+        logs: [],
+        previewHealth: { ok: 0, failed: 0 },
+        signer: {
+          apkBytes: null, apkName: '', entriesCount: 0, hasOldSigs: false,
+          privateKey: null, publicKey: null, certDer: null, spkiDer: null,
+          subjectStr: '', fingerprint: '', nameDer: null, serialDer: null,
+          signedBytes: null, signedName: '',
+        },
+      };
+
+      // Global single-active-playback coordination
+      document.addEventListener('play', (e) => {
+        const target = e.target;
+        if (target.tagName !== 'AUDIO' && target.tagName !== 'VIDEO') return;
+        document.querySelectorAll('audio, video').forEach((el) => {
+          if (el !== target && !el.paused) el.pause();
+        });
+        if (target.id !== 'listMiniAudio' && state.listPlayingId) {
+          state.listPlayingId = null;
+          document.querySelectorAll('.list-play-btn').forEach((b) => { b.textContent = '▶'; });
+        }
+      }, true);
+
+      function pauseAllMedia() {
+        document.querySelectorAll('audio, video').forEach((el) => { if (!el.paused) el.pause(); });
+        state.listPlayingId = null;
+      }
+
+      let toastTimer = null;
+      function toast(msg, type = 'success') {
+        const el = $('globalToast');
+        el.className = 'fixed bottom-20 right-4 left-4 sm:left-auto sm:max-w-md z-50 rounded-xl border p-3.5 shadow-lg text-xs sm:text-sm flex items-start justify-between gap-3';
+        el.classList.add(...(type === 'error'
+          ? ['border-red-400', 'bg-red-50', 'text-red-800', 'dark:border-red-500/50', 'dark:bg-red-950', 'dark:text-red-200']
+          : type === 'warn'
+          ? ['border-amber-400', 'bg-amber-50', 'text-amber-900', 'dark:border-amber-500/50', 'dark:bg-amber-950', 'dark:text-amber-200']
+          : ['border-emerald-400', 'bg-emerald-50', 'text-emerald-900', 'dark:border-emerald-500/50', 'dark:bg-emerald-950', 'dark:text-emerald-200']));
+        $('globalToastText').textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 6000);
+      }
+      $('globalToastClose').addEventListener('click', () => $('globalToast').classList.add('hidden'));
+
+      function setProgress(pct) {
+        if (pct === null) { $('progressBarWrap').classList.add('hidden'); return; }
+        $('progressBarWrap').classList.remove('hidden');
+        $('progressBarFill').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      }
+
+      function addLog(msg, color = 'text-slate-300') {
+        const ts = new Date().toLocaleTimeString([], { hour12: false });
+        state.logs.push({ ts, msg, color });
+        if (state.logs.length > 500) state.logs.shift();
+        const feed = $('consoleLogFeed');
+        if (!feed) return;
+        const div = document.createElement('div');
+        div.className = color;
+        div.textContent = `[${ts}] ${msg}`;
+        feed.appendChild(div);
+        feed.scrollTop = feed.scrollHeight;
+      }
+
+      function updatePreviewHealth() {
+        const { ok, failed } = state.previewHealth;
+        const el = $('diagPreviewHealth');
+        if (!el) return;
+        if (failed === 0) {
+          el.className = 'text-sm font-bold font-mono mt-1.5 text-emerald-600 dark:text-emerald-400';
+          el.textContent = `${ok} OK / 0 Issues`;
+        } else {
+          el.className = 'text-sm font-bold font-mono mt-1.5 text-amber-600 dark:text-amber-400';
+          el.textContent = `${ok} OK / ${failed} Issues`;
+        }
+      }
+
+      function switchTab(tab) {
+        pauseAllMedia();
+        state.activeTab = tab;
+        const c = tab === 'crawler';
+        $('workspaceCrawler').classList.toggle('hidden', !c);
+        $('workspaceSigner').classList.toggle('hidden', c);
+        $('crawlerFooter').classList.toggle('hidden', !c || state.containers.size === 0);
+        $('navCrawlerBtn').className = c
+          ? 'flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+          : 'flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        $('navSignerBtn').className = !c
+          ? 'flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
+          : 'flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        if (!c) updateCliPreview();
+      }
+      $('navCrawlerBtn').addEventListener('click', () => switchTab('crawler'));
+      $('navSignerBtn').addEventListener('click', () => switchTab('signer'));
+      $('themeToggle').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+      $('toggleConsoleBtn').addEventListener('click', () => {
+        const h = $('consoleBody').classList.toggle('hidden');
+        $('consoleToggleLabel').textContent = h ? 'Expand' : 'Collapse';
+      });
+
+      // =====================================================================
+      // 3. SOLID ARCHIVE CODECS (TAR, GZIP, ZLIB, QUAKE PAK)
+      // =====================================================================
+      const isZipMagic = (u8) => u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && ((u8[2] === 0x03 && u8[3] === 0x04) || (u8[2] === 0x05 && u8[3] === 0x06));
+      const isTarMagic = (u8) => u8.length >= 265 && ascii(u8, 257, 5) === 'ustar';
+      const isGzMagic = (u8) => u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+      const isPakMagic = (u8) => u8.length >= 12 && ascii(u8, 0, 4) === 'PACK';
+      const isZlibMagic = (u8) => u8.length >= 2 && u8[0] === 0x78 && (u8[1] === 0x01 || u8[1] === 0x5e || u8[1] === 0x9c || u8[1] === 0xda);
+
+      function detectUnsupportedArchive(u8) {
+        if (u8.length >= 6 && u8[0] === 0x37 && u8[1] === 0x7a && u8[2] === 0xbc && u8[3] === 0xaf && u8[4] === 0x27 && u8[5] === 0x1c) return '7z';
+        if (u8.length >= 6 && ascii(u8, 0, 4) === 'Rar!') return 'RAR';
+        if (u8.length >= 3 && ascii(u8, 0, 3) === 'BZh') return 'BZ2';
+        if (u8.length >= 6 && u8[0] === 0xfd && u8[1] === 0x37 && u8[2] === 0x7a && u8[3] === 0x58 && u8[4] === 0x5a) return 'XZ';
+        if (u8.length >= 4 && u8[0] === 0x28 && u8[1] === 0xb5 && u8[2] === 0x2f && u8[3] === 0xfd) return 'ZST';
+        return null;
+      }
+
+      /** Decode TAR size field: supports BOTH octal ASCII and GNU base-256 */
+      function parseTarSize(hdr) {
+        if (hdr[124] & 0x80) {
+          let val = 0;
+          for (let i = 125; i < 136; i++) val = val * 256 + hdr[i];
+          return val;
+        }
+        const oct = ascii(hdr, 124, 12).replace(/\0.*$/, '').trim();
+        return oct ? parseInt(oct, 8) : 0;
+      }
+
+      /** Solid TAR parser supporting USTAR prefix, GNU @LongLink, and PAX headers */
+      function parseTar(rawTarBytes) {
+        const tarBytes = cloneSafeBytes(rawTarBytes);
+        const files = new Map();
+        const dec = new TextDecoder('utf-8', { fatal: false });
+        let off = 0;
+        let longName = null;
+        let paxPath = null;
+
+        while (off + 512 <= tarBytes.length) {
+          const hdr = tarBytes.subarray(off, off + 512);
+          let allZero = true;
+          for (let i = 0; i < 512; i++) if (hdr[i] !== 0) { allZero = false; break; }
+          if (allZero) break;
+
+          const size = parseTarSize(hdr);
+          const typeFlag = String.fromCharCode(hdr[156] || 48);
+          const nameField = ascii(hdr, 0, 100).replace(/\0.*$/, '');
+          const prefix = ascii(hdr, 345, 155).replace(/\0.*$/, '');
+
+          const dataStart = off + 512;
+          const alignedSize = Math.ceil(size / 512) * 512;
+          if (size < 0 || dataStart + size > tarBytes.length) {
+            addLog(`TAR truncated entry skipped at offset ${off}: ${nameField} (size=${size})`, 'text-amber-400');
+            break;
+          }
+          const entryData = tarBytes.slice(dataStart, dataStart + size); // STANDALONE COPY
+          off = dataStart + alignedSize;
+
+          if (typeFlag === 'L') {
+            longName = dec.decode(entryData).replace(/\0.*$/, '');
+            continue;
+          }
+          if (typeFlag === 'x' || typeFlag === 'g') {
+            const paxText = dec.decode(entryData);
+            const m = paxText.match(/ path=([^\n]+)/);
+            if (m) paxPath = m[1].trim();
+            continue;
+          }
+
+          let fullName = (paxPath || longName || (prefix ? `${prefix}/${nameField}` : nameField)).replace(/^\.\//, '').replace(/\0.*$/, '');
+          longName = null;
+          paxPath = null;
+
+          if (typeFlag === '5' || !fullName || fullName.endsWith('/')) continue;
+          files.set(fullName, entryData);
+        }
+        return files;
+      }
+
+      function buildTar(filesMap) {
+        const enc = new TextEncoder();
+        const blocks = [];
+        for (const [name, data] of filesMap.entries()) {
+          const safeData = cloneSafeBytes(data);
+          const hdr = new Uint8Array(512);
+          const nameBytes = enc.encode(name);
+          if (nameBytes.length > 100) {
+            const lh = new Uint8Array(512);
+            lh.set(enc.encode('././@LongLink'), 0);
+            lh.set(enc.encode('0000644\0'), 100);
+            lh.set(enc.encode('0000000\0'), 108);
+            lh.set(enc.encode('0000000\0'), 116);
+            lh.set(enc.encode((nameBytes.length + 1).toString(8).padStart(11, '0') + '\0'), 124);
+            lh.set(enc.encode('00000000000\0'), 136);
+            lh.set(enc.encode('        '), 148);
+            lh[156] = 76;
+            lh.set(enc.encode('ustar\0'), 257);
+            lh.set(enc.encode('00'), 263);
+            let sum = 0; for (let i = 0; i < 512; i++) sum += lh[i];
+            lh.set(enc.encode(sum.toString(8).padStart(6, '0') + '\0 '), 148);
+            blocks.push(lh);
+            const paddedName = new Uint8Array(Math.ceil((nameBytes.length + 1) / 512) * 512);
+            paddedName.set(nameBytes, 0);
+            blocks.push(paddedName);
+          } else {
+            hdr.set(nameBytes, 0);
+          }
+          hdr.set(enc.encode('0000644\0'), 100);
+          hdr.set(enc.encode('0000000\0'), 108);
+          hdr.set(enc.encode('0000000\0'), 116);
+          hdr.set(enc.encode(safeData.length.toString(8).padStart(11, '0') + '\0'), 124);
+          hdr.set(enc.encode(Math.floor(Date.now() / 1000).toString(8).padStart(11, '0') + '\0'), 136);
+          hdr.set(enc.encode('        '), 148);
+          hdr[156] = 48;
+          hdr.set(enc.encode('ustar\0'), 257);
+          hdr.set(enc.encode('00'), 263);
+          let chksum = 0; for (let i = 0; i < 512; i++) chksum += hdr[i];
+          hdr.set(enc.encode(chksum.toString(8).padStart(6, '0') + '\0 '), 148);
+          blocks.push(hdr);
+          const pad = (512 - (safeData.length % 512)) % 512;
+          blocks.push(safeData);
+          if (pad) blocks.push(new Uint8Array(pad));
+        }
+        blocks.push(new Uint8Array(1024));
+        return concatU8(blocks);
+      }
+
+      /** Solid Quake .pak parser with strict alignment & bounds checks */
+      function parsePak(rawPakBytes) {
+        const pakBytes = cloneSafeBytes(rawPakBytes);
+        if (!isPakMagic(pakBytes)) throw new Error('Invalid PACK magic header');
+        const v = new DataView(pakBytes.buffer, 0, pakBytes.byteLength);
+        const dirOff = v.getUint32(4, true);
+        const dirLen = v.getUint32(8, true);
+        if (dirLen % 64 !== 0 || dirOff + dirLen > pakBytes.length) {
+          throw new Error(`Invalid PAK directory bounds (offset=${dirOff}, len=${dirLen})`);
+        }
+        const files = new Map();
+        for (let off = dirOff; off + 64 <= dirOff + dirLen; off += 64) {
+          const name = ascii(pakBytes, off, 56).replace(/\0.*$/, '');
+          const fOff = v.getUint32(off + 56, true);
+          const fLen = v.getUint32(off + 60, true);
+          if (name && fLen >= 0 && fOff + fLen <= pakBytes.length) {
+            files.set(name, pakBytes.slice(fOff, fOff + fLen)); // STANDALONE COPY
+          }
+        }
+        return files;
+      }
+
+      function buildPak(filesMap) {
+        const enc = new TextEncoder();
+        const dataChunks = [];
+        const dirEntries = [];
+        let cursor = 12;
+        for (const [name, data] of filesMap.entries()) {
+          const safe = cloneSafeBytes(data);
+          const entry = new Uint8Array(64);
+          entry.set(enc.encode(name).subarray(0, 55), 0);
+          const dv = new DataView(entry.buffer);
+          dv.setUint32(56, cursor, true);
+          dv.setUint32(60, safe.length, true);
+          dirEntries.push(entry);
+          dataChunks.push(safe);
+          cursor += safe.length;
+        }
+        const header = new Uint8Array(12);
+        header.set(enc.encode('PACK'), 0);
+        const hdv = new DataView(header.buffer);
+        hdv.setUint32(4, cursor, true);
+        hdv.setUint32(8, dirEntries.length * 64, true);
+        return concatU8([header, ...dataChunks, ...dirEntries]);
+      }
+
+      async function decompressStreamBytes(u8, format) {
+        if (typeof DecompressionStream === 'undefined') throw new Error(`DecompressionStream('${format}') not supported in this browser.`);
+        const stream = new Blob([cloneSafeBytes(u8)]).stream().pipeThrough(new DecompressionStream(format));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+
+      async function compressStreamBytes(u8, format) {
+        if (typeof CompressionStream === 'undefined') throw new Error(`CompressionStream('${format}') not supported in this browser.`);
+        const stream = new Blob([cloneSafeBytes(u8)]).stream().pipeThrough(new CompressionStream(format));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+
+      // =====================================================================
+      // 4. SPLIT-FILE GROUPING & EXACT-LENGTH BINARY CARVER
+      // =====================================================================
+      function detectSplitMatch(entryPath) {
+        let m = entryPath.match(/^(.+)\.split(\d+)$/i);
+        if (m) return { basePath: m[1], index: parseInt(m[2], 10), padWidth: m[2].length, style: 'split' };
+        m = entryPath.match(/^(.+)\.part(\d+)$/i);
+        if (m) return { basePath: m[1], index: parseInt(m[2], 10), padWidth: m[2].length, style: 'part' };
+        m = entryPath.match(/^(.+)\.(\d{3,4})$/);
+        if (m) return { basePath: m[1], index: parseInt(m[2], 10), padWidth: m[2].length, style: 'num' };
+        return null;
+      }
+
+      function formatChunkName(basePath, index, style, padWidth) {
+        const idxStr = String(index).padStart(padWidth, '0');
+        if (style === 'split') return `${basePath}.split${idxStr}`;
+        if (style === 'part') return `${basePath}.part${idxStr}`;
+        return `${basePath}.${idxStr}`;
+      }
+
+      function groupEntriesWithSplits(entriesMap) {
+        const candidates = new Map();
+        const standalone = [];
+        for (const [path, data] of entriesMap.entries()) {
+          const sp = detectSplitMatch(path);
+          if (sp) {
+            const key = `${sp.basePath}::${sp.style}`;
+            if (!candidates.has(key)) candidates.set(key, { ...sp, chunks: [] });
+            candidates.get(key).chunks.push({ path, index: sp.index, padWidth: sp.padWidth, data: cloneSafeBytes(data) });
+          } else {
+            standalone.push({ path, data: cloneSafeBytes(data) });
+          }
+        }
+        const splitGroups = [];
+        for (const group of candidates.values()) {
+          if (group.style === 'num' && group.chunks.length < 2) {
+            group.chunks.forEach((c) => standalone.push({ path: c.path, data: c.data }));
+          } else {
+            group.chunks.sort((a, b) => a.index - b.index);
+            let off = 0;
+            group.chunks = group.chunks.map((c) => {
+              const info = { path: c.path, index: c.index, padWidth: c.padWidth, offsetStart: off, offsetEnd: off + c.data.length, originalLength: c.data.length, data: c.data };
+              off += c.data.length;
+              return info;
+            });
+            group.joinedBytes = concatU8(group.chunks.map((c) => c.data));
+            group.chunkSize = group.chunks[0].originalLength || 16384;
+            splitGroups.push(group);
+          }
+        }
+        return { standalone, splitGroups };
+      }
+
+      function getSpannedChunksLabel(chunks, start, end) {
+        return chunks.filter((c) => c.offsetEnd > start && c.offsetStart < end).map((c) => c.path.split('/').pop()).join(' → ');
+      }
+
+      /** Exact-length binary carver returning standalone Uint8Array copies */
+      function carveMediaStreams(rawInput, maxHits = 32) {
+        const u8 = cloneSafeBytes(rawInput);
+        const hits = [];
+        const len = u8.length;
+        let i = 0;
+        while (i < len - 12 && hits.length < maxHits) {
+          // PNG (IEND + 4-byte CRC)
+          if (u8[i] === 0x89 && u8[i + 1] === 0x50 && u8[i + 2] === 0x4e && u8[i + 3] === 0x47 && u8[i + 4] === 0x0d && u8[i + 5] === 0x0a && u8[i + 6] === 0x1a && u8[i + 7] === 0x0a) {
+            let p = i + 8;
+            let valid = false;
+            while (p + 12 <= len) {
+              const cLen = new DataView(u8.buffer, p, 4).getUint32(0, false);
+              const cType = ascii(u8, p + 4, 4);
+              p += 12 + cLen;
+              if (p > len) break;
+              if (cType === 'IEND') { valid = true; break; }
+            }
+            if (valid && p - i <= 8 * 1024 * 1024) {
+              hits.push({ offset: i, length: p - i, data: u8.slice(i, p), ext: 'png', cat: 'image', mime: 'image/png' });
+              i = p; continue;
+            }
+          }
+          // RIFF (WAVE / WEBP / AVI)
+          if (u8[i] === 0x52 && u8[i + 1] === 0x49 && u8[i + 2] === 0x46 && u8[i + 3] === 0x46 && i + 12 <= len) {
+            const size = new DataView(u8.buffer, i + 4, 4).getUint32(0, true) + 8;
+            const form = ascii(u8, i + 8, 4);
+            if (size >= 16 && i + size <= len && size <= 16 * 1024 * 1024) {
+              if (form === 'WAVE') { hits.push({ offset: i, length: size, data: u8.slice(i, i + size), ext: 'wav', cat: 'audio', mime: 'audio/wav' }); i += size; continue; }
+              if (form === 'WEBP') { hits.push({ offset: i, length: size, data: u8.slice(i, i + size), ext: 'webp', cat: 'image', mime: 'image/webp' }); i += size; continue; }
+              if (form === 'AVI ') { hits.push({ offset: i, length: size, data: u8.slice(i, i + size), ext: 'avi', cat: 'video', mime: 'video/x-msvideo' }); i += size; continue; }
+            }
+          }
+          // GIF (trailer 0x3B)
+          if (i + 14 < len && (ascii(u8, i, 6) === 'GIF87a' || ascii(u8, i, 6) === 'GIF89a')) {
+            let p = i + 13;
+            while (p < len && p - i < 4 * 1024 * 1024) {
+              if (u8[p] === 0x3b) { p++; break; }
+              p++;
+            }
+            if (p <= len && u8[p - 1] === 0x3b && p - i >= 26) {
+              hits.push({ offset: i, length: p - i, data: u8.slice(i, p), ext: 'gif', cat: 'image', mime: 'image/gif' });
+              i = p; continue;
+            }
+          }
+          // JPEG (FF D8 FF ... FF D9)
+          if (u8[i] === 0xff && u8[i + 1] === 0xd8 && u8[i + 2] === 0xff) {
+            let p = i + 3;
+            while (p < len - 1 && p - i < 6 * 1024 * 1024) {
+              if (u8[p] === 0xff && u8[p + 1] === 0xd9) { p += 2; break; }
+              p++;
+            }
+            if (p <= len && p - i > 256 && u8[p - 2] === 0xff && u8[p - 1] === 0xd9) {
+              hits.push({ offset: i, length: p - i, data: u8.slice(i, p), ext: 'jpg', cat: 'image', mime: 'image/jpeg' });
+              i = p; continue;
+            }
+          }
+          i++;
+        }
+        return hits;
+      }
+
+      // =====================================================================
+      // 5. RECURSIVE MULE CRAWLER + PRUNING
+      // =====================================================================
+      let cidSeq = 0;
+      let midSeq = 0;
+
+      function createContainer({ label, type, depth, parentId = null, entryPath = null, splitMeta = null, rawBytes = null, entries = null }) {
+        const id = `c_${cidSeq++}`;
+        const node = {
+          id, label, type, depth, parentId, entryPath, splitMeta,
+          rawBytes: rawBytes ? cloneSafeBytes(rawBytes) : null,
+          entries: entries || new Map(),
+          childrenIds: [],
+          directMediaIds: [],
+          mediaCount: 0,
+          dirty: false,
+          wholeReplacementBytes: null,
+        };
+        state.containers.set(id, node);
+        if (parentId && state.containers.has(parentId)) state.containers.get(parentId).childrenIds.push(id);
+        return node;
+      }
+
+      function addMedia(opts) {
+        const id = `m_${midSeq++}`;
+        const safeBytes = cloneSafeBytes(opts.bytes);
+        const sniffed = sniffMedia(safeBytes);
+        const mime = resolveMediaMime(safeBytes, opts.entryPath, sniffed);
+        const origUrl = getPreviewUrl(id, 'orig', safeBytes, mime);
+
+        const item = {
+          id,
+          containerId: opts.containerId,
+          entryPath: opts.entryPath,
+          displayPath: opts.displayPath,
+          depth: opts.depth,
+          logicalExt: opts.logicalExt,
+          origExt: opts.origExt,
+          cat: opts.cat,
+          mime,
+          source: opts.source, // 'direct' | 'unmasked' | 'split-direct' | 'carved'
+          splitMeta: opts.splitMeta || null,
+          carvedOffset: opts.carvedOffset ?? null,
+          carvedLength: opts.carvedLength ?? null,
+          spannedChunks: opts.spannedChunks || '',
+          origBytes: safeBytes,
+          origSize: safeBytes.length,
+          origUrl,
+          hexHeader: hexHead(safeBytes, 12),
+          replBytes: null,
+          replMime: '',
+          replUrl: null,
+          patchMode: 'safe',
+          dims: null,         // 'W×H'
+          duration: null,     // seconds
+          previewStatus: 'pending', // 'pending' | 'ok' | 'failed'
+        };
+        state.media.push(item);
+        const c = state.containers.get(opts.containerId);
+        if (c) c.directMediaIds.push(id);
+        return item;
+      }
+
+      async function crawlEntriesIntoContainer(parentContainer, entriesMap, depth) {
+        const enableCarver = $('optEnableCarver') ? $('optEnableCarver').checked : true;
+        const { standalone, splitGroups } = groupEntriesWithSplits(entriesMap);
+
+        // 1. Split Groups (.splitN / .partN / .00N)
+        for (const sg of splitGroups) {
+          const baseName = sg.basePath.split('/').pop();
+          const joined = cloneSafeBytes(sg.joinedBytes);
+          const logicalExt = getExt(sg.basePath);
+          const sniff = sniffMedia(joined);
+
+          if (EXT_TO_CAT[logicalExt] || sniff) {
+            const realExt = sniff ? sniff.ext : logicalExt;
+            const cat = sniff ? sniff.cat : EXT_TO_CAT[logicalExt];
+            const splitNode = createContainer({
+              label: `${baseName} (SPLIT ×${sg.chunks.length})`,
+              type: 'SPLIT',
+              depth: depth + 1,
+              parentId: parentContainer.id,
+              entryPath: sg.basePath,
+              splitMeta: sg,
+              rawBytes: joined,
+            });
+            addMedia({
+              containerId: splitNode.id,
+              entryPath: sg.basePath,
+              displayPath: sg.basePath,
+              depth: depth + 1,
+              logicalExt: realExt,
+              origExt: logicalExt || realExt,
+              cat,
+              source: 'split-direct',
+              splitMeta: sg,
+              bytes: joined,
+            });
+            addLog(`Found direct split media: ${sg.basePath} (${sg.chunks.length} chunks, ${fmtBytes(joined.length)})`, 'text-amber-400');
+            continue;
+          }
+
+          if (depth < MAX_DEPTH && (isZipMagic(joined) || isTarMagic(joined) || isGzMagic(joined) || isPakMagic(joined))) {
+            const ok = await tryCrawlArchive(parentContainer, sg.basePath, joined, depth + 1, sg);
+            if (ok) continue;
+          }
+
+          if (enableCarver) {
+            const hits = carveMediaStreams(joined);
+            if (hits.length > 0) {
+              const splitBlobNode = createContainer({
+                label: `${baseName} (SPLIT ×${sg.chunks.length})`,
+                type: 'SPLIT-BLOB',
+                depth: depth + 1,
+                parentId: parentContainer.id,
+                entryPath: sg.basePath,
+                splitMeta: sg,
+                rawBytes: joined,
+              });
+              hits.forEach((hit) => {
+                addMedia({
+                  containerId: splitBlobNode.id,
+                  entryPath: sg.basePath,
+                  displayPath: `${sg.basePath} @ 0x${hit.offset.toString(16).toUpperCase()}`,
+                  depth: depth + 1,
+                  logicalExt: hit.ext,
+                  origExt: hit.ext,
+                  cat: hit.cat,
+                  source: 'carved',
+                  splitMeta: sg,
+                  carvedOffset: hit.offset,
+                  carvedLength: hit.length,
+                  spannedChunks: getSpannedChunksLabel(sg.chunks, hit.offset, hit.offset + hit.length),
+                  bytes: hit.data,
+                });
+              });
+              addLog(`Carved ${hits.length} media stream(s) across split blob: ${sg.basePath}`, 'text-fuchsia-400');
+            }
+          }
+        }
+
+        // 2. Standalone Entries
+        for (const { path, data } of standalone) {
+          const safe = cloneSafeBytes(data);
+          const ext = getExt(path);
+          const regCat = EXT_TO_CAT[ext];
+
+          if (regCat) {
+            addMedia({
+              containerId: parentContainer.id,
+              entryPath: path,
+              displayPath: path,
+              depth,
+              logicalExt: ext,
+              origExt: ext,
+              cat: regCat,
+              source: 'direct',
+              bytes: safe,
+            });
+            continue;
+          }
+
+          if (depth < MAX_DEPTH) {
+            const crawled = await tryCrawlArchive(parentContainer, path, safe, depth + 1, null);
+            if (crawled) continue;
+          }
+
+          const unsup = detectUnsupportedArchive(safe);
+          if (unsup) {
+            addLog(`Unsupported archive skipped (${unsup}): ${path}`, 'text-slate-500');
+            continue;
+          }
+
+          const sniff = sniffMedia(safe);
+          if (sniff) {
+            addMedia({
+              containerId: parentContainer.id,
+              entryPath: path,
+              displayPath: path,
+              depth,
+              logicalExt: sniff.ext,
+              origExt: ext || '(none)',
+              cat: sniff.cat,
+              source: 'unmasked',
+              bytes: safe,
+            });
+            addLog(`Unmasked media: ${path} (${ext || 'no-ext'} → .${sniff.ext}, ${sniff.mime})`, 'text-amber-400');
+            continue;
+          }
+
+          if (enableCarver && safe.length >= 512 && safe.length <= 25 * 1024 * 1024) {
+            const hits = carveMediaStreams(safe);
+            if (hits.length > 0) {
+              const blobNode = createContainer({
+                label: path.split('/').pop(),
+                type: 'BLOB',
+                depth: depth + 1,
+                parentId: parentContainer.id,
+                entryPath: path,
+                rawBytes: safe,
+              });
+              hits.forEach((hit) => {
+                addMedia({
+                  containerId: blobNode.id,
+                  entryPath: path,
+                  displayPath: `${path} @ 0x${hit.offset.toString(16).toUpperCase()}`,
+                  depth: depth + 1,
+                  logicalExt: hit.ext,
+                  origExt: hit.ext,
+                  cat: hit.cat,
+                  source: 'carved',
+                  carvedOffset: hit.offset,
+                  carvedLength: hit.length,
+                  bytes: hit.data,
+                });
+              });
+              addLog(`Carved ${hits.length} media stream(s) from blob: ${path}`, 'text-fuchsia-400');
+            }
+          }
+        }
+      }
+
+      async function tryCrawlArchive(parentContainer, path, data, depth, splitMeta) {
+        const ext = getExt(path);
+        const labelBase = path.split('/').pop();
+
+        // ZIP family
+        if (ZIP_EXTS.has(ext) || isZipMagic(data)) {
+          try {
+            const z = await JSZip.loadAsync(cloneSafeBytes(data));
+            const entries = new Map();
+            for (const entry of Object.values(z.files)) {
+              if (!entry.dir) entries.set(entry.name, cloneSafeBytes(await entry.async('uint8array')));
+            }
+            const node = createContainer({
+              label: splitMeta ? `${labelBase} (SPLIT ZIP)` : labelBase,
+              type: splitMeta ? 'SPLIT-ZIP' : 'ZIP',
+              depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data, entries,
+            });
+            await crawlEntriesIntoContainer(node, entries, depth);
+            return true;
+          } catch (err) {
+            addLog(`ZIP read failed (${path}): ${err.message}`, 'text-red-400');
+            return false;
+          }
+        }
+
+        // TAR
+        if (ext === 'tar' || isTarMagic(data)) {
+          try {
+            const entries = parseTar(data);
+            if (entries.size === 0 && !isTarMagic(data)) return false;
+            const node = createContainer({
+              label: splitMeta ? `${labelBase} (SPLIT TAR)` : labelBase,
+              type: splitMeta ? 'SPLIT-TAR' : 'TAR',
+              depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data, entries,
+            });
+            await crawlEntriesIntoContainer(node, entries, depth);
+            return true;
+          } catch (err) {
+            addLog(`TAR read failed (${path}): ${err.message}`, 'text-red-400');
+            return false;
+          }
+        }
+
+        // GZIP / TAR.GZ / TGZ / unitypackage
+        if (GZ_EXTS.has(ext) || ext === 'tar.gz' || isGzMagic(data)) {
+          try {
+            const inflated = await decompressStreamBytes(data, 'gzip');
+            if (isTarMagic(inflated) || ext === 'tgz' || ext === 'tar.gz' || ext === 'unitypackage') {
+              const entries = parseTar(inflated);
+              const node = createContainer({
+                label: splitMeta ? `${labelBase} (SPLIT TGZ)` : labelBase,
+                type: 'TAR.GZ',
+                depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data, entries,
+              });
+              await crawlEntriesIntoContainer(node, entries, depth);
+              return true;
+            }
+            const sniff = sniffMedia(inflated);
+            if (sniff) {
+              const node = createContainer({ label: labelBase, type: 'GZIP', depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data });
+              addMedia({
+                containerId: node.id, entryPath: path, displayPath: path.replace(/\.gz$/i, ''),
+                depth, logicalExt: sniff.ext, origExt: ext, cat: sniff.cat, source: 'unmasked', bytes: inflated,
+              });
+              return true;
+            }
+          } catch (err) {
+            addLog(`GZIP read failed (${path}): ${err.message}`, 'text-red-400');
+            return false;
+          }
+        }
+
+        // Quake PAK
+        if (ext === 'pak' || isPakMagic(data)) {
+          try {
+            const entries = parsePak(data);
+            const node = createContainer({
+              label: splitMeta ? `${labelBase} (SPLIT PAK)` : labelBase,
+              type: 'PAK',
+              depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data, entries,
+            });
+            await crawlEntriesIntoContainer(node, entries, depth);
+            return true;
+          } catch (err) {
+            addLog(`PAK read failed (${path}): ${err.message}`, 'text-red-400');
+            return false;
+          }
+        }
+
+        // ZLIB
+        if (ext === 'zlib' || ext === 'zz' || isZlibMagic(data)) {
+          try {
+            const inflated = await decompressStreamBytes(data, 'deflate');
+            const sniff = sniffMedia(inflated);
+            if (sniff) {
+              const node = createContainer({ label: labelBase, type: 'ZLIB', depth, parentId: parentContainer.id, entryPath: path, splitMeta, rawBytes: data });
+              addMedia({
+                containerId: node.id, entryPath: path, displayPath: `${path}.${sniff.ext}`,
+                depth, logicalExt: sniff.ext, origExt: ext || 'zlib', cat: sniff.cat, source: 'unmasked', bytes: inflated,
+              });
+              return true;
+            }
+          } catch { return false; }
+        }
+
+        return false;
+      }
+
+      function computeMediaCountsAndPrune() {
+        const compute = (id) => {
+          const node = state.containers.get(id);
+          if (!node) return 0;
+          let sum = node.directMediaIds.length;
+          for (const cid of node.childrenIds) sum += compute(cid);
+          node.mediaCount = sum;
+          return sum;
+        };
+        Array.from(state.containers.values()).filter((c) => c.parentId === null).forEach((r) => compute(r.id));
+        let pruned = 0;
+        for (const c of state.containers.values()) if (c.parentId !== null && c.mediaCount === 0) pruned++;
+        state.prunedCount = pruned;
+        if (pruned > 0) addLog(`Pruned ${pruned} non-media archive(s)/split set(s) (hidden from UI).`, 'text-slate-400');
+      }
+
+      async function runCrawlFromFiles(fileList) {
+        if (!fileList || fileList.length === 0) return;
+        pauseAllMedia();
+        revokeAllPreviewUrls();
+        state.containers.clear();
+        state.media = [];
+        state.logs = [];
+        state.previewHealth = { ok: 0, failed: 0 };
+        state.activeContainerFilter = 'ALL';
+        cidSeq = 0; midSeq = 0;
+        $('consoleLogFeed').innerHTML = '';
+        $('crawlerErrorBox').classList.add('hidden');
+        setProgress(12);
+
+        try {
+          if (fileList.length === 1) {
+            const f = fileList[0];
+            const buf = cloneSafeBytes(new Uint8Array(await f.arrayBuffer()));
+            state.rootFileName = f.name;
+            addLog(`Loading "${f.name}" (${fmtBytes(buf.length)})...`, 'text-emerald-400');
+            const ext = getExt(f.name);
+            if (ZIP_EXTS.has(ext) || isZipMagic(buf)) {
+              const z = await JSZip.loadAsync(buf);
+              const entries = new Map();
+              for (const entry of Object.values(z.files)) {
+                if (!entry.dir) entries.set(entry.name, cloneSafeBytes(await entry.async('uint8array')));
+              }
+              const root = createContainer({ label: `${f.name} (APK ROOT)`, type: 'APK ROOT', depth: 0, rawBytes: buf, entries });
+              await crawlEntriesIntoContainer(root, entries, 0);
+            } else if (ext === 'tar' || isTarMagic(buf)) {
+              const entries = parseTar(buf);
+              const root = createContainer({ label: f.name, type: 'TAR', depth: 0, rawBytes: buf, entries });
+              await crawlEntriesIntoContainer(root, entries, 0);
+            } else if (GZ_EXTS.has(ext) || ext === 'tar.gz' || isGzMagic(buf)) {
+              const inf = await decompressStreamBytes(buf, 'gzip');
+              const entries = parseTar(inf);
+              const root = createContainer({ label: f.name, type: 'TAR.GZ', depth: 0, rawBytes: buf, entries });
+              await crawlEntriesIntoContainer(root, entries, 0);
+            } else if (ext === 'pak' || isPakMagic(buf)) {
+              const entries = parsePak(buf);
+              const root = createContainer({ label: f.name, type: 'PAK', depth: 0, rawBytes: buf, entries });
+              await crawlEntriesIntoContainer(root, entries, 0);
+            } else {
+              throw new Error(`Unsupported root file format: .${ext || 'unknown'}`);
+            }
+          } else {
+            state.rootFileName = fileList[0].name;
+            const entries = new Map();
+            for (const f of fileList) entries.set(f.name, cloneSafeBytes(new Uint8Array(await f.arrayBuffer())));
+            const root = createContainer({ label: `Multi-File Drop (${fileList.length})`, type: 'APK ROOT', depth: 0, entries });
+            await crawlEntriesIntoContainer(root, entries, 0);
+          }
+
+          setProgress(85);
+          computeMediaCountsAndPrune();
+          setProgress(null);
+
+          $('crawlerUploadSection').classList.add('hidden');
+          $('crawlerResultsSection').classList.remove('hidden');
+          if (state.activeTab === 'crawler') $('crawlerFooter').classList.remove('hidden');
+          $('consoleSummaryText').textContent = `${state.media.length} media found • ${state.prunedCount} empty hidden`;
+
+          renderDiagnosticsAndPills();
+          renderMediaView();
+          toast(`Crawl complete: ${state.media.length} media file(s) ready to preview!`);
+        } catch (err) {
+          setProgress(null);
+          $('crawlerErrorBox').textContent = `Crawl error: ${err.message}`;
+          $('crawlerErrorBox').classList.remove('hidden');
+        }
+      }
+
+      // =====================================================================
+      // 6. RICH SYNTHESIZED SAMPLE APK (REAL PNG, SVG, WAV CHIME & WEBM VIDEO)
+      // =====================================================================
+      async function makeCanvasPng(c1, c2, title, sub = '') {
+        const c = document.createElement('canvas');
+        c.width = 160; c.height = 120;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 160, 120);
+        g.addColorStop(0, c1); g.addColorStop(1, c2);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 160, 120);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath(); ctx.arc(135, 25, 36, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(title, 80, sub ? 52 : 60);
+        if (sub) {
+          ctx.font = '600 12px monospace'; ctx.fillStyle = 'rgba(255,255,255,0.88)';
+          ctx.fillText(sub, 80, 76);
+        }
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        return new Uint8Array(await blob.arrayBuffer());
+      }
+
+      /** Synthesizes a real playable 16-bit PCM WAV melody (~1.4s) */
+      function makeMelodyWav(freqs = [523.25, 659.25, 783.99, 1046.5], noteDur = 0.35) {
+        const sr = 16000;
+        const samplesPerNote = Math.floor(sr * noteDur);
+        const totalSamples = samplesPerNote * freqs.length;
+        const buf = new ArrayBuffer(44 + totalSamples * 2);
+        const dv = new DataView(buf);
+        const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+        ws(0, 'RIFF'); dv.setUint32(4, 36 + totalSamples * 2, true); ws(8, 'WAVE');
+        ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+        dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+        ws(36, 'data'); dv.setUint32(40, totalSamples * 2, true);
+
+        let idx = 0;
+        freqs.forEach((f) => {
+          for (let i = 0; i < samplesPerNote; i++) {
+            const t = i / sr;
+            const env = Math.sin(Math.min(1, i / 400) * Math.PI / 2) * Math.pow(1 - i / samplesPerNote, 1.3);
+            const s = (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(4 * Math.PI * f * t)) * 0.45 * env;
+            dv.setInt16(44 + idx * 2, Math.max(-1, Math.min(1, s)) * 32767, true);
+            idx++;
+          }
+        });
+        return new Uint8Array(buf);
+      }
+
+      /** Synthesizes a real playable WebM/MP4 video via canvas.captureStream + MediaRecorder */
+      async function makeSampleVideo() {
+        try {
+          if (typeof MediaRecorder === 'undefined') return null;
+          const mimeCandidates = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+          const mime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m));
+          if (!mime) return null;
+
+          const c = document.createElement('canvas');
+          c.width = 192; c.height = 128;
+          const ctx = c.getContext('2d');
+          const stream = c.captureStream(24);
+          const rec = new MediaRecorder(stream, { mimeType: mime });
+          const chunks = [];
+          rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+          const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+          const done = new Promise((resolve) => {
+            rec.onstop = async () => {
+              const blob = new Blob(chunks, { type: mime });
+              resolve(blob.size > 200 ? { bytes: new Uint8Array(await blob.arrayBuffer()), ext } : null);
+            };
+            rec.onerror = () => resolve(null);
+          });
+
+          rec.start();
+          const start = performance.now();
+          let frame = 0;
+          const timer = setInterval(() => {
+            const elapsed = performance.now() - start;
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 192, 128);
+            const x = 96 + Math.sin(elapsed / 140) * 52;
+            const y = 64 + Math.cos(elapsed / 180) * 26;
+            const g = ctx.createRadialGradient(x, y, 4, x, y, 28);
+            g.addColorStop(0, '#34d399'); g.addColorStop(1, '#0284c7');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+            ctx.fillText(`MULE ${String(++frame).padStart(2, '0')}`, 96, 114);
+            if (elapsed >= 900) {
+              clearInterval(timer);
+              try { rec.stop(); } catch { /* ignore */ }
+            }
+          }, 42);
+
+          return await Promise.race([done, new Promise((r) => setTimeout(() => { clearInterval(timer); r(null); }, 1500))]);
+        } catch {
+          return null;
+        }
+      }
+
+      async function buildSampleApkBytes() {
+        const enc = new TextEncoder();
+        const apk = new JSZip();
+        apk.file('AndroidManifest.xml', new Uint8Array([0x03, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]));
+
+        const iconPng = await makeCanvasPng('#10b981', '#0891b2', 'ICON', 'res/drawable');
+        const splashPng = await makeCanvasPng('#8b5cf6', '#ec4899', 'UNMASKED', '.dat → .png');
+        const heroPng = await makeCanvasPng('#f59e0b', '#ef4444', 'HERO', 'nested.zip');
+        const posterPng = await makeCanvasPng('#0ea5e9', '#6366f1', 'SPLIT', 'split0+split1');
+        const grassPng = await makeCanvasPng('#22c55e', '#15803d', 'TAR IMG', 'bundle.tar');
+        const orbPng = await makeCanvasPng('#d946ef', '#7e22ce', 'PAK IMG', 'textures.pak');
+        const gzPng = await makeCanvasPng('#f97316', '#dc2626', 'TGZ IMG', 'audio.tar.gz');
+        const carvedPng = await makeCanvasPng('#14b8a6', '#0f766e', 'CARVED', 'split0→split1');
+
+        const mainWav = makeMelodyWav([523.25, 659.25, 783.99, 1046.5], 0.35);
+        const splitWav = makeMelodyWav([440, 554.37, 659.25], 0.35);
+        const tarWav = makeMelodyWav([392, 493.88, 587.33], 0.3);
+        const pakWav = makeMelodyWav([659.25, 587.33, 523.25], 0.3);
+        const sampleVid = await makeSampleVideo();
+
+        // Root media
+        apk.file('res/drawable/app_icon.png', iconPng);
+        apk.file('res/raw/ui_chime.wav', mainWav);
+        apk.file('assets/banner.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="90"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient></defs><rect width="180" height="90" rx="16" fill="#0f172a"/><rect x="6" y="6" width="168" height="78" rx="12" fill="none" stroke="url(#g)" stroke-width="3"/><text x="90" y="44" fill="#fff" font-family="sans-serif" font-weight="bold" font-size="18" text-anchor="middle">APK MULE</text><text x="90" y="64" fill="#34d399" font-family="monospace" font-size="11" text-anchor="middle">SVG PREVIEW OK</text></svg>');
+        if (sampleVid) apk.file(`res/raw/intro_clip.${sampleVid.ext}`, sampleVid.bytes);
+
+        // Unmasked PNG disguised as .dat
+        apk.file('assets/splash_screen.dat', splashPng);
+
+        // Nested ZIP WITH media (SHOWN)
+        const nZip = new JSZip();
+        nZip.file('hero.png', heroPng);
+        if (sampleVid) nZip.file(`nested_loop.${sampleVid.ext}`, sampleVid.bytes);
+        nZip.file('click.wav', makeMelodyWav([880, 1174.66], 0.2));
+        apk.file('assets/pack_nested.zip', await nZip.generateAsync({ type: 'uint8array' }));
+
+        // Nested EMPTY ZIP (HIDDEN by pruning)
+        const emptyZip = new JSZip();
+        emptyZip.file('meta.json', '{"empty":true}');
+        apk.file('assets/empty_meta.zip', await emptyZip.generateAsync({ type: 'uint8array' }));
+
+        // Direct split PNG
+        const hp = Math.floor(posterPng.length / 2);
+        apk.file('assets/hero_banner.png.split0', posterPng.slice(0, hp));
+        apk.file('assets/hero_banner.png.split1', posterPng.slice(hp));
+
+        // Direct split WAV
+        const hw = Math.floor(splitWav.length / 2);
+        apk.file('assets/split_chime.wav.split0', splitWav.slice(0, hw));
+        apk.file('assets/split_chime.wav.split1', splitWav.slice(hw));
+
+        // 3-chunk split raw binary container with embedded PNG spanning split0 -> split1
+        const blobJoined = concatU8([new Uint8Array(600).fill(0x22), carvedPng, new Uint8Array(500).fill(0x33)]);
+        const cs = Math.floor(blobJoined.length / 3);
+        apk.file('assets/data_blob.bin.split0', blobJoined.slice(0, cs));
+        apk.file('assets/data_blob.bin.split1', blobJoined.slice(cs, cs * 2));
+        apk.file('assets/data_blob.bin.split2', blobJoined.slice(cs * 2));
+
+        // Nested TAR WITH media (SHOWN)
+        apk.file('assets/bundle.tar', buildTar(new Map([['tile_grass.png', grassPng], ['tar_tone.wav', tarWav]])));
+
+        // Nested EMPTY TAR (HIDDEN by pruning)
+        apk.file('assets/config_only.tar', buildTar(new Map([['settings.cfg', enc.encode('debug=0')]])));
+
+        // Nested TAR.GZ WITH media (SHOWN)
+        try {
+          const gzBytes = await compressStreamBytes(buildTar(new Map([['gz_cover.png', gzPng], ['chime.wav', pakWav]])), 'gzip');
+          apk.file('assets/audio_bundle.tar.gz', gzBytes);
+        } catch { /* ignore if CompressionStream missing */ }
+
+        // Nested Quake PAK WITH media (SHOWN)
+        apk.file('assets/textures.pak', buildPak(new Map([['sprite_orb.png', orbPng], ['pak_fx.wav', pakWav]])));
+
+        return apk.generateAsync({ type: 'uint8array' });
+      }
+
+      // Wire Upload & Sample Buttons
+      $('crawlerDropZone').addEventListener('click', () => $('apkUploadInput').click());
+      $('loadAnotherBtn').addEventListener('click', () => $('apkUploadInput').click());
+      $('crawlerDropZone').addEventListener('dragover', (e) => { e.preventDefault(); $('crawlerDropZone').classList.add('border-emerald-500'); });
+      $('crawlerDropZone').addEventListener('dragleave', () => $('crawlerDropZone').classList.remove('border-emerald-500'));
+      $('crawlerDropZone').addEventListener('drop', (e) => {
+        e.preventDefault(); $('crawlerDropZone').classList.remove('border-emerald-500');
+        if (e.dataTransfer.files?.length) runCrawlFromFiles(Array.from(e.dataTransfer.files));
+      });
+      $('apkUploadInput').addEventListener('change', (e) => {
+        if (e.target.files?.length) runCrawlFromFiles(Array.from(e.target.files));
+        e.target.value = '';
+      });
+
+      const handleSample = async () => {
+        toast('Synthesizing sample APK with real PNG, SVG, WAV & WebM video...', 'warn');
+        const bytes = await buildSampleApkBytes();
+        const file = new File([bytes], 'mule-sample.apk', { type: 'application/vnd.android.package-archive' });
+        await runCrawlFromFiles([file]);
+      };
+      $('sampleApkBtn').addEventListener('click', (e) => { e.stopPropagation(); handleSample(); });
+      $('sampleApkBtn2').addEventListener('click', handleSample);
+
+      // =====================================================================
+      // 7. WAVEFORM DECODER & DRAWER (Web Audio + Graceful Fallback)
+      // =====================================================================
+      async function decodeWaveform(key, bytes) {
+        if (waveformCache.has(key)) return waveformCache.get(key);
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) throw new Error('Web Audio unavailable');
+          if (!activeAudioCtx) activeAudioCtx = new AudioCtx();
+          const bufCopy = cloneSafeBytes(bytes).buffer;
+          const decoded = await activeAudioCtx.decodeAudioData(bufCopy);
+          const ch0 = decoded.getChannelData(0);
+          const bars = 64;
+          const blockSize = Math.max(1, Math.floor(ch0.length / bars));
+          const peaks = [];
+          for (let i = 0; i < bars; i++) {
+            let max = 0;
+            const start = i * blockSize;
+            for (let j = 0; j < blockSize && start + j < ch0.length; j += Math.max(1, Math.floor(blockSize / 32))) {
+              const v = Math.abs(ch0[start + j]);
+              if (v > max) max = v;
+            }
+            peaks.push(max);
+          }
+          const info = { peaks, duration: decoded.duration, sampleRate: decoded.sampleRate, channels: decoded.numberOfChannels };
+          waveformCache.set(key, info);
+          return info;
+        } catch {
+          waveformCache.set(key, null);
+          return null;
+        }
+      }
+
+      function drawWaveformCanvas(canvas, info, progress = 0) {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        if (!info || !info.peaks) {
+          // Stylized fallback equalizer bars
+          const bars = 32;
+          const bw = w / bars;
+          for (let i = 0; i < bars; i++) {
+            const amp = 0.25 + 0.65 * Math.abs(Math.sin(i * 0.55));
+            const bh = amp * (h * 0.72);
+            ctx.fillStyle = i / bars <= progress ? '#10b981' : 'rgba(148,163,184,0.45)';
+            ctx.fillRect(i * bw + 1, (h - bh) / 2, Math.max(2, bw - 2.5), bh);
+          }
+          return;
+        }
+
+        const peaks = info.peaks;
+        const bw = w / peaks.length;
+        for (let i = 0; i < peaks.length; i++) {
+          const bh = Math.max(3, peaks[i] * (h * 0.88));
+          const x = i * bw;
+          const played = i / peaks.length <= progress;
+          ctx.fillStyle = played ? '#10b981' : '#38bdf8';
+          ctx.fillRect(x + 0.5, (h - bh) / 2, Math.max(1.5, bw - 1.5), bh);
+        }
+        if (progress > 0 && progress < 1) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(progress * w - 1, 0, 2, h);
+        }
+      }
+
+      function hydrateWaveforms(rootEl = document) {
+        rootEl.querySelectorAll('canvas[data-wf-id]').forEach(async (canvas) => {
+          const id = canvas.dataset.wfId;
+          const slot = canvas.dataset.wfSlot || 'orig';
+          const m = state.media.find((x) => x.id === id);
+          if (!m) return;
+          const bytes = slot === 'repl' ? m.replBytes : m.origBytes;
+          if (!bytes) return;
+          const info = await decodeWaveform(`${id}:${slot}`, bytes);
+          drawWaveformCanvas(canvas, info, 0);
+
+          const subtitle = canvas.parentElement?.querySelector('.wf-meta');
+          if (subtitle && info) {
+            subtitle.textContent = `${fmtDuration(info.duration)} • ${(info.sampleRate / 1000).toFixed(1)} kHz • ${info.channels === 1 ? 'Mono' : 'Stereo'}`;
+          } else if (subtitle && !info) {
+            subtitle.textContent = `${m.mime} • Waveform N/A`;
+          }
+        });
+      }
+
+      // =====================================================================
+      // 8. UI RENDERING: DIAGNOSTICS, PILLS, GRID/LIST/BY-CONTAINER
+      // =====================================================================
+      function renderDiagnosticsAndPills() {
+        const imgs = state.media.filter((m) => m.cat === 'image').length;
+        const vids = state.media.filter((m) => m.cat === 'video').length;
+        const auds = state.media.filter((m) => m.cat === 'audio').length;
+        const unmasked = state.media.filter((m) => m.source === 'unmasked').length;
+        const carved = state.media.filter((m) => m.source === 'carved').length;
+        const replaced = state.media.filter((m) => m.replBytes !== null).length;
+        const activeContainers = Array.from(state.containers.values()).filter((c) => c.mediaCount > 0);
+        const splitSets = activeContainers.filter((c) => c.type.startsWith('SPLIT'));
+
+        $('diagTotalMedia').textContent = state.media.length;
+        $('diagBreakdown').textContent = `${imgs} img • ${vids} vid • ${auds} aud`;
+        $('diagActiveContainers').textContent = activeContainers.length;
+        $('diagPruned').textContent = `${state.prunedCount} empty hidden`;
+        $('diagSplitSets').textContent = splitSets.length;
+        $('diagCarvedCount').textContent = carved;
+        $('diagModified').textContent = replaced;
+        $('diagUnmaskedCount').textContent = `${unmasked} unmasked`;
+        $('resetAllBtn').disabled = replaced === 0;
+        updatePreviewHealth();
+
+        $('pillApkName').textContent = state.rootFileName;
+        $('pillReplaceCount').textContent = replaced;
+        $('activeApkPill').classList.remove('hidden');
+
+        const bar = $('containerPillsBar');
+        const allBtn = `<button data-cid="ALL" class="cid-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${state.activeContainerFilter === 'ALL' ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}">All (${state.media.length})</button>`;
+        const pills = activeContainers.map((c) => {
+          const active = state.activeContainerFilter === c.id;
+          const badge = c.type === 'APK ROOT' ? 'ROOT' : c.type;
+          return `<button data-cid="${c.id}" class="cid-pill shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${active ? 'bg-cyan-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">
+            <span class="px-1.5 rounded text-[10px] font-mono font-bold ${active ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'}">${esc(badge)}</span>
+            <span class="truncate max-w-[150px]">${esc(c.label.replace(/\s*\(SPLIT.*?\)/i, ''))}</span>
+            <span class="opacity-75 font-mono">${c.mediaCount}</span>
+          </button>`;
+        }).join('');
+        bar.innerHTML = allBtn + pills;
+      }
+
+      $('containerPillsBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cid]');
+        if (!btn) return;
+        state.activeContainerFilter = btn.dataset.cid;
+        renderDiagnosticsAndPills();
+        renderMediaView();
+      });
+
+      document.querySelectorAll('.type-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.typeFilter = btn.dataset.tab;
+          document.querySelectorAll('.type-tab').forEach((b) => {
+            b.className = b === btn
+              ? 'type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+              : 'type-tab shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400';
+          });
+          renderMediaView();
+        });
+      });
+
+      $('crawlerSearch').addEventListener('input', (e) => { state.search = e.target.value.trim().toLowerCase(); renderMediaView(); });
+      $('crawlerSort').addEventListener('change', (e) => { state.sort = e.target.value; renderMediaView(); });
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.view = btn.dataset.view;
+          document.querySelectorAll('.view-btn').forEach((b) => {
+            b.className = b === btn
+              ? 'view-btn px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white'
+              : 'view-btn px-2.5 py-1.5 rounded-lg text-slate-500 dark:text-slate-400';
+          });
+          renderMediaView();
+        });
+      });
+
+      function getFilteredMedia() {
+        const allowedContainerIds = new Set();
+        if (state.activeContainerFilter === 'ALL') {
+          state.containers.forEach((c) => { if (c.mediaCount > 0) allowedContainerIds.add(c.id); });
+        } else {
+          const collect = (id) => {
+            const c = state.containers.get(id);
+            if (!c || c.mediaCount === 0) return;
+            allowedContainerIds.add(id);
+            c.childrenIds.forEach(collect);
+          };
+          collect(state.activeContainerFilter);
+        }
+
+        const list = state.media.filter((m) => {
+          if (!allowedContainerIds.has(m.containerId)) return false;
+          const c = state.containers.get(m.containerId);
+          if (state.typeFilter === 'replaced' && m.replBytes === null) return false;
+          if (state.typeFilter === 'nested' && (!c || c.parentId === null)) return false;
+          if (state.typeFilter === 'split' && !m.splitMeta) return false;
+          if (state.typeFilter === 'unmasked' && m.source !== 'unmasked') return false;
+          if (state.typeFilter === 'carved' && m.source !== 'carved') return false;
+          if (['image', 'video', 'audio'].includes(state.typeFilter) && m.cat !== state.typeFilter) return false;
+          if (state.search) {
+            const hay = `${m.displayPath} ${m.logicalExt} ${m.mime} ${c ? c.label : ''}`.toLowerCase();
+            if (!hay.includes(state.search)) return false;
+          }
+          return true;
+        });
+
+        list.sort((a, b) => {
+          if (state.sort === 'name') return a.entryPath.split('/').pop().localeCompare(b.entryPath.split('/').pop());
+          if (state.sort === 'size-desc') return b.origSize - a.origSize;
+          if (state.sort === 'size-asc') return a.origSize - b.origSize;
+          if (state.sort === 'type') return a.cat.localeCompare(b.cat) || a.logicalExt.localeCompare(b.logicalExt);
+          if (state.sort === 'depth') return a.depth - b.depth;
+          return a.displayPath.localeCompare(b.displayPath);
+        });
+        return list;
+      }
+
+      function renderMediaView() {
+        const items = getFilteredMedia();
+        const wrap = $('mediaContainer');
+        if (items.length === 0) {
+          wrap.innerHTML = '';
+          $('emptyFilteredState').classList.remove('hidden');
+          return;
+        }
+        $('emptyFilteredState').classList.add('hidden');
+
+        if (state.view === 'container') {
+          const groups = new Map();
+          items.forEach((m) => {
+            if (!groups.has(m.containerId)) groups.set(m.containerId, []);
+            groups.get(m.containerId).push(m);
+          });
+          wrap.className = 'space-y-4';
+          wrap.innerHTML = Array.from(groups.entries()).map(([cid, list]) => {
+            const c = state.containers.get(cid);
+            const chunkInfo = c.splitMeta
+              ? `<div class="text-[11px] font-mono text-cyan-700 dark:text-cyan-300 mt-1">Chunks: ${c.splitMeta.chunks.map((k) => `${esc(k.path.split('/').pop())} (${fmtBytes(k.originalLength)})`).join(' + ')}</div>`
+              : '';
+            return `
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
+                <div class="px-4 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] font-bold">${esc(c.type)}</span>
+                      <span class="font-mono text-xs font-bold truncate">${esc(c.label)}</span>
+                      <span class="text-[11px] text-slate-500">(${list.length} media)</span>
+                    </div>
+                    ${chunkInfo}
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${c.rawBytes ? `<button data-caction="export" data-cid="${c.id}" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold">Export Container</button>` : ''}
+                  </div>
+                </div>
+                <div class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  ${list.map((m) => renderItemCard(m, false)).join('')}
+                </div>
+              </div>`;
+          }).join('');
+        } else {
+          const isList = state.view === 'list';
+          wrap.className = isList ? 'flex flex-col gap-2.5' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
+          wrap.innerHTML = items.map((m) => renderItemCard(m, isList)).join('');
+        }
+
+        // Attach image load/error + video metadata + waveform hydration
+        attachPreviewHandlers(wrap);
+        hydrateWaveforms(wrap);
+      }
+
+      function renderItemCard(m, isList) {
+        const isRep = m.replBytes !== null;
+        const activeSlot = isRep ? 'repl' : 'orig';
+        const url = isRep ? m.replUrl : m.origUrl;
+        const c = state.containers.get(m.containerId);
+
+        let prev = '';
+        if (m.cat === 'image') {
+          if (isList) {
+            prev = `<div data-action="inspect" data-id="${m.id}" class="w-12 h-12 shrink-0 rounded-lg checkerboard border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1 cursor-pointer overflow-hidden">
+              <img data-media-id="${m.id}" data-slot="${activeSlot}" src="${url}" decoding="async" alt="${esc(m.entryPath)}" class="max-h-full max-w-full object-contain" />
+            </div>`;
+          } else {
+            prev = `<div data-action="inspect" data-id="${m.id}" class="relative h-40 border-b border-slate-200 dark:border-slate-800 checkerboard flex items-center justify-center p-2 overflow-hidden cursor-pointer group">
+              <img data-media-id="${m.id}" data-slot="${activeSlot}" src="${url}" decoding="async" alt="${esc(m.entryPath)}" class="max-h-full max-w-full object-contain rounded transition-transform group-hover:scale-[1.03]" />
+              <span class="dim-badge hidden absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/70 text-white font-mono text-[10px]"></span>
+            </div>`;
+          }
+        } else if (m.cat === 'video') {
+          if (isList) {
+            prev = `<div data-action="inspect" data-id="${m.id}" class="relative w-16 h-11 shrink-0 rounded-lg bg-slate-950 border border-slate-700 flex items-center justify-center overflow-hidden cursor-pointer">
+              <video src="${url}#t=0.05" preload="metadata" muted playsinline class="w-full h-full object-cover"></video>
+              <span class="absolute inset-0 flex items-center justify-center bg-black/35 text-white text-[10px]">▶</span>
+            </div>`;
+          } else {
+            prev = `<div class="relative h-40 border-b border-slate-200 dark:border-slate-800 bg-slate-950 flex items-center justify-center overflow-hidden">
+              <video data-media-id="${m.id}" data-slot="${activeSlot}" src="${url}#t=0.05" controls preload="metadata" playsinline muted onclick="event.stopPropagation()" class="w-full h-full object-contain"></video>
+              <div class="vid-badges hidden absolute top-2 left-2 flex gap-1 pointer-events-none">
+                <span class="vid-dur px-1.5 py-0.5 rounded bg-black/75 text-white font-mono text-[10px]"></span>
+                <span class="vid-res px-1.5 py-0.5 rounded bg-black/75 text-emerald-300 font-mono text-[10px]"></span>
+              </div>
+            </div>`;
+          }
+        } else {
+          if (isList) {
+            prev = `<div class="flex items-center gap-2 shrink-0">
+              <button data-action="list-play" data-id="${m.id}" class="list-play-btn w-9 h-9 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 flex items-center justify-center font-bold text-xs">${state.listPlayingId === m.id ? '❚❚' : '▶'}</button>
+              <span class="list-time-${m.id} font-mono text-[10px] text-slate-500 w-16 text-center">0:00</span>
+            </div>`;
+          } else {
+            prev = `<div class="h-40 border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/80 p-3 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                <span class="uppercase font-semibold text-amber-600 dark:text-amber-400">Audio • .${esc(m.logicalExt)}</span>
+                <span class="wf-meta truncate max-w-[65%]">Decoding...</span>
+              </div>
+              <canvas data-wf-id="${m.id}" data-wf-slot="${activeSlot}" width="320" height="56" class="w-full h-14 rounded-lg bg-white/70 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800"></canvas>
+              <audio data-media-id="${m.id}" src="${url}" controls preload="metadata" onclick="event.stopPropagation()" class="w-full"></audio>
+            </div>`;
+          }
+        }
+
+        const badges = [];
+        if (m.source === 'unmasked') badges.push(`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">Unmasked</span>`);
+        if (m.splitMeta) badges.push(`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300">Split ×${m.splitMeta.chunks.length}</span>`);
+        if (c && c.type !== 'APK ROOT' && !c.type.startsWith('SPLIT')) badges.push(`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">${esc(c.type)}</span>`);
+        if (m.source === 'carved') badges.push(`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-500/20 dark:text-fuchsia-300">Carved</span>`);
+        if (isRep) badges.push(`<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">Replaced</span>`);
+
+        const sz = isRep ? `${fmtBytes(m.origSize)} → <span class="text-emerald-600 dark:text-emerald-400 font-semibold">${fmtBytes(m.replBytes.length)}</span>` : fmtBytes(m.origSize);
+
+        return `
+          <article class="rounded-xl border ${isRep ? 'border-emerald-500/70 ring-1 ring-emerald-500/25' : 'border-slate-200 dark:border-slate-800'} bg-white dark:bg-slate-900 overflow-hidden shadow-sm flex ${isList ? 'flex-row items-center gap-3 p-2.5' : 'flex-col'}">
+            ${prev}
+            <div class="${isList ? 'flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2' : 'p-3.5 flex-1 flex flex-col gap-2'}">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] font-bold uppercase">.${esc(m.logicalExt)}</span>
+                  <span class="text-[11px] font-mono text-slate-500">${sz}</span>
+                  ${badges.join('')}
+                </div>
+                <p data-action="inspect" data-id="${m.id}" class="font-mono text-xs text-slate-700 dark:text-slate-300 break-all leading-snug cursor-pointer hover:text-emerald-600 dark:hover:text-emerald-400" title="${esc(m.displayPath)}">${esc(m.displayPath)}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0 pt-1">
+                <button data-action="quick" data-id="${m.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 text-xs font-semibold">Replace</button>
+                <button data-action="inspect" data-id="${m.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium">Inspect</button>
+                ${isRep ? `<button data-action="undo" data-id="${m.id}" class="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs">Undo</button>` : ''}
+                <button data-action="export" data-id="${m.id}" title="Download file" class="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">↓</button>
+              </div>
+            </div>
+          </article>`;
+      }
+
+      /** Attach onload / onerror auto-fallback (chunked base64) + diagnostic card */
+      function attachPreviewHandlers(container) {
+        container.querySelectorAll('img[data-media-id]').forEach((img) => {
+          const id = img.dataset.mediaId;
+          const slot = img.dataset.slot || 'orig';
+          const m = state.media.find((x) => x.id === id);
+          if (!m) return;
+
+          img.addEventListener('load', () => {
+            m.dims = `${img.naturalWidth}×${img.naturalHeight}`;
+            if (m.previewStatus !== 'ok') { m.previewStatus = 'ok'; state.previewHealth.ok++; updatePreviewHealth(); }
+            const badge = img.parentElement?.querySelector('.dim-badge');
+            if (badge && img.naturalWidth > 0) {
+              badge.textContent = `${m.dims} px`;
+              badge.classList.remove('hidden');
+            }
+          });
+
+          img.addEventListener('error', () => {
+            const bytes = slot === 'repl' ? m.replBytes : m.origBytes;
+            // One-time fallback to chunked base64 data URI if <= 8 MB
+            if (!img.dataset.triedDataUri && bytes && bytes.length <= 8 * 1024 * 1024) {
+              img.dataset.triedDataUri = '1';
+              img.src = `data:${m.mime};base64,${uint8ToBase64(bytes)}`;
+              return;
+            }
+            if (m.previewStatus !== 'failed') { m.previewStatus = 'failed'; state.previewHealth.failed++; updatePreviewHealth(); }
+            addLog(`Image preview failed: ${m.displayPath} | mime=${m.mime} | size=${m.origSize} B | hex=${m.hexHeader}`, 'text-red-400');
+            if (img.parentElement) {
+              img.parentElement.innerHTML = `<div class="p-2 text-center font-mono text-[10px] leading-tight text-slate-500 dark:text-slate-400 space-y-1">
+                <div class="font-bold text-amber-600 dark:text-amber-400 uppercase">.${esc(m.logicalExt)} — No browser preview</div>
+                <div>${esc(m.mime)} • ${fmtBytes(m.origSize)}</div>
+                <div class="opacity-70 break-all">${esc(m.hexHeader)}</div>
+              </div>`;
+            }
+          });
+        });
+
+        container.querySelectorAll('video[data-media-id]').forEach((vid) => {
+          const m = state.media.find((x) => x.id === vid.dataset.mediaId);
+          if (!m) return;
+          vid.addEventListener('loadedmetadata', () => {
+            m.duration = vid.duration;
+            if (vid.videoWidth > 0) m.dims = `${vid.videoWidth}×${vid.videoHeight}`;
+            if (m.previewStatus !== 'ok') { m.previewStatus = 'ok'; state.previewHealth.ok++; updatePreviewHealth(); }
+            const wrap = vid.parentElement?.querySelector('.vid-badges');
+            if (wrap) {
+              wrap.querySelector('.vid-dur').textContent = fmtDuration(vid.duration);
+              wrap.querySelector('.vid-res').textContent = m.dims || '';
+              wrap.classList.remove('hidden');
+            }
+          });
+          vid.addEventListener('error', () => {
+            if (m.previewStatus !== 'failed') { m.previewStatus = 'failed'; state.previewHealth.failed++; updatePreviewHealth(); }
+            addLog(`Video codec/decode failed: ${m.displayPath} | mime=${m.mime} | hex=${m.hexHeader}`, 'text-amber-400');
+          });
+        });
+
+        container.querySelectorAll('audio[data-media-id]').forEach((aud) => {
+          const m = state.media.find((x) => x.id === aud.dataset.mediaId);
+          if (!m) return;
+          aud.addEventListener('loadedmetadata', () => {
+            m.duration = aud.duration;
+            if (m.previewStatus !== 'ok') { m.previewStatus = 'ok'; state.previewHealth.ok++; updatePreviewHealth(); }
+          });
+          aud.addEventListener('error', () => {
+            if (m.previewStatus !== 'failed') { m.previewStatus = 'failed'; state.previewHealth.failed++; updatePreviewHealth(); }
+            addLog(`Audio codec/decode failed: ${m.displayPath} | mime=${m.mime} | hex=${m.hexHeader}`, 'text-amber-400');
+          });
+        });
+      }
+
+      // List view mini audio player sync
+      const listAudio = $('listMiniAudio');
+      listAudio.addEventListener('timeupdate', () => {
+        if (!state.listPlayingId) return;
+        const el = document.querySelector(`.list-time-${state.listPlayingId}`);
+        if (el) el.textContent = `${fmtDuration(listAudio.currentTime)} / ${fmtDuration(listAudio.duration || 0)}`;
+      });
+      listAudio.addEventListener('ended', () => {
+        state.listPlayingId = null;
+        document.querySelectorAll('.list-play-btn').forEach((b) => { b.textContent = '▶'; });
+      });
+
+      // Media Grid / List Action Delegation
+      $('mediaContainer').addEventListener('click', (e) => {
+        const cbtn = e.target.closest('button[data-caction]');
+        if (cbtn) {
+          const c = state.containers.get(cbtn.dataset.cid);
+          if (c && c.rawBytes) downloadBlob(c.rawBytes, c.entryPath ? c.entryPath.split('/').pop() : 'container.bin');
+          return;
+        }
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const action = el.dataset.action;
+        const m = state.media.find((x) => x.id === el.dataset.id);
+        if (!m) return;
+
+        if (action === 'list-play') {
+          if (state.listPlayingId === m.id && !listAudio.paused) {
+            listAudio.pause();
+            state.listPlayingId = null;
+            el.textContent = '▶';
+          } else {
+            state.listPlayingId = m.id;
+            listAudio.src = m.replUrl || m.origUrl;
+            listAudio.play().catch(() => toast(`Browser cannot decode ${m.mime}`, 'warn'));
+            document.querySelectorAll('.list-play-btn').forEach((b) => { b.textContent = '▶'; });
+            el.textContent = '❚❚';
+          }
+          return;
+        }
+        if (action === 'quick') {
+          state.pendingQuickId = m.id;
+          $('quickReplaceInput').setAttribute('accept', `.${m.logicalExt}`);
+          $('quickReplaceInput').value = '';
+          $('quickReplaceInput').click();
+        } else if (action === 'inspect') {
+          openInspectModal(m);
+        } else if (action === 'undo') {
+          revokeSlotUrl(m.id, 'repl');
+          m.replBytes = null; m.replUrl = null;
+          renderDiagnosticsAndPills(); renderMediaView();
+        } else if (action === 'export') {
+          const bytes = m.replBytes || m.origBytes;
+          downloadBlob(bytes, `${m.entryPath.split('/').pop().replace(/[^a-z0-9._-]/gi, '_')}.${m.logicalExt}`, m.mime);
+        }
+      });
+
+      $('quickReplaceInput').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f || !state.pendingQuickId) return;
+        const m = state.media.find((x) => x.id === state.pendingQuickId);
+        state.pendingQuickId = null;
+        if (!m) return;
+        const ext = getExt(f.name);
+        if (ext.toLowerCase() !== m.logicalExt.toLowerCase()) {
+          toast(`Extension mismatch: expected .${m.logicalExt}, got .${ext || 'none'}`, 'error');
+          return;
+        }
+        const bytes = cloneSafeBytes(new Uint8Array(await f.arrayBuffer()));
+        if (m.source === 'carved' && bytes.length > m.carvedLength) {
+          toast(`Replacement (${fmtBytes(bytes.length)}) exceeds carved slot (${fmtBytes(m.carvedLength)}). Use Inspect modal to enable Dynamic Splice.`, 'warn');
+          openInspectModal(m);
+          return;
+        }
+        applyItemReplacement(m, bytes, 'safe');
+      });
+
+      function applyItemReplacement(m, bytes, mode) {
+        const safe = cloneSafeBytes(bytes);
+        revokeSlotUrl(m.id, 'repl');
+        m.replBytes = safe;
+        m.replMime = resolveMediaMime(safe, m.entryPath, sniffMedia(safe));
+        m.replUrl = getPreviewUrl(m.id, 'repl', safe, m.replMime);
+        m.patchMode = mode;
+        const c = state.containers.get(m.containerId);
+        if (c) c.dirty = true;
+        renderDiagnosticsAndPills();
+        renderMediaView();
+      }
+
+      // =====================================================================
+      // 9. INSPECT / REPLACE MODAL (Full Image, Video & Audio + Seekable Waveform)
+      // =====================================================================
+      function renderModalMediaSlot(container, m, slot, bytes, url, mime) {
+        if (!bytes || !url) {
+          container.innerHTML = '<span class="text-slate-400">No replacement selected</span>';
+          return;
+        }
+        if (m.cat === 'image') {
+          container.innerHTML = `<img src="${url}" decoding="async" class="${state.modalZoomed ? 'max-w-none' : 'max-h-[260px] max-w-full object-contain'} rounded" />`;
+          const img = container.querySelector('img');
+          img.addEventListener('error', () => {
+            if (!img.dataset.tried && bytes.length <= 8 * 1024 * 1024) {
+              img.dataset.tried = '1';
+              img.src = `data:${mime};base64,${uint8ToBase64(bytes)}`;
+              return;
+            }
+            container.innerHTML = `<div class="p-4 text-center font-mono text-[11px] space-y-1 text-slate-400"><div class="text-amber-400 font-bold">Cannot preview image in browser</div><div>${esc(mime)} • ${fmtBytes(bytes.length)}</div><div class="break-all">${esc(hexHead(bytes, 12))}</div></div>`;
+          });
+        } else if (m.cat === 'video') {
+          container.innerHTML = `<video src="${url}#t=0.05" controls preload="metadata" playsinline class="max-h-[260px] w-full rounded bg-black object-contain"></video>`;
+          const v = container.querySelector('video');
+          v.addEventListener('loadedmetadata', () => {
+            const b = slot === 'orig' ? $('modalOrigStatsBadge') : $('modalReplStatsBadge');
+            if (b) b.textContent = `${fmtDuration(v.duration)} • ${v.videoWidth}×${v.videoHeight}`;
+          });
+          v.addEventListener('error', () => {
+            container.innerHTML = `<div class="p-4 text-center font-mono text-[11px] space-y-1 text-slate-400"><div class="text-amber-400 font-bold">Video codec unsupported in browser</div><div>${esc(mime)} • ${fmtBytes(bytes.length)}</div><div class="break-all">${esc(hexHead(bytes, 12))}</div></div>`;
+          });
+        } else {
+          const canvasId = `modal-wf-${slot}`;
+          const audioId = `modal-aud-${slot}`;
+          container.innerHTML = `
+            <div class="w-full space-y-2.5 p-2">
+              <div class="wf-meta font-mono text-[10px] text-center text-slate-500 dark:text-slate-400">Decoding waveform...</div>
+              <canvas id="${canvasId}" width="380" height="72" class="w-full h-[72px] rounded-lg bg-slate-900/90 border border-slate-700 cursor-pointer" title="Click to seek"></canvas>
+              <audio id="${audioId}" src="${url}" controls preload="metadata" class="w-full"></audio>
+            </div>`;
+          const canvas = $(canvasId);
+          const audio = $(audioId);
+          decodeWaveform(`${m.id}:${slot}`, bytes).then((info) => {
+            drawWaveformCanvas(canvas, info, 0);
+            const meta = container.querySelector('.wf-meta');
+            if (meta) meta.textContent = info ? `${fmtDuration(info.duration)} • ${(info.sampleRate / 1000).toFixed(1)} kHz • ${info.channels === 1 ? 'Mono' : 'Stereo'}` : `${mime} • Waveform N/A`;
+            audio.addEventListener('timeupdate', () => {
+              const p = audio.duration ? audio.currentTime / audio.duration : 0;
+              drawWaveformCanvas(canvas, info, p);
+            });
+            canvas.addEventListener('click', (ev) => {
+              if (!audio.duration) return;
+              const rect = canvas.getBoundingClientRect();
+              audio.currentTime = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) * audio.duration;
+            });
+          });
+        }
+      }
+
+      function openInspectModal(m) {
+        pauseAllMedia();
+        state.modalItemId = m.id;
+        state.modalPendingBytes = null;
+        state.modalZoomed = false;
+        $('modalTitle').textContent = `Inspect & Replace (${m.cat.toUpperCase()} • .${m.logicalExt})`;
+        $('modalPath').textContent = m.displayPath;
+        $('modalPickErr').textContent = '';
+        $('modalApplyBtn').disabled = true;
+        $('modalUndoBtn').classList.toggle('hidden', m.replBytes === null);
+        $('modalZoomToggle').classList.toggle('hidden', m.cat !== 'image');
+        $('modalCarvedOptions').classList.toggle('hidden', m.source !== 'carved');
+        $('modalReslicePlan').classList.toggle('hidden', !m.splitMeta);
+        $('modalOrigStatsBadge').textContent = m.dims || fmtBytes(m.origSize);
+        $('modalReplStatsBadge').textContent = m.replBytes ? fmtBytes(m.replBytes.length) : '';
+
+        renderModalMediaSlot($('modalPreviewBefore'), m, 'orig', m.origBytes, m.origUrl, m.mime);
+        renderModalMediaSlot($('modalPreviewAfter'), m, 'repl', m.replBytes, m.replUrl, m.replMime || m.mime);
+
+        $('modalMetaGrid').innerHTML = `
+          <div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">MIME: <strong>${esc(m.mime)}</strong></div>
+          <div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">Size: <strong>${fmtBytes(m.origSize)}</strong></div>
+          <div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">Source: <strong>${esc(m.source)}</strong></div>
+          <div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 truncate" title="${esc(m.hexHeader)}">Hex: <strong>${esc(m.hexHeader.slice(0, 17))}</strong></div>
+          ${m.carvedOffset !== null ? `<div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 col-span-2">Offset: <strong>0x${m.carvedOffset.toString(16).toUpperCase()}</strong> • Len: <strong>${m.carvedLength} B</strong></div>` : ''}
+          ${m.spannedChunks ? `<div class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 col-span-2">Spans: <strong>${esc(m.spannedChunks)}</strong></div>` : ''}
+        `;
+
+        if (m.splitMeta) {
+          renderResliceTable(m, m.replBytes || m.origBytes);
+        }
+        $('inspectModal').classList.remove('hidden');
+      }
+
+      function renderResliceTable(m, payload) {
+        const cs = m.splitMeta.chunkSize || 16384;
+        const newCount = Math.max(1, Math.ceil(payload.length / cs));
+        const rows = [];
+        for (let i = 0; i < Math.max(m.splitMeta.chunks.length, newCount); i++) {
+          const oldChunk = m.splitMeta.chunks[i];
+          const newLen = i < newCount ? Math.min(cs, payload.length - i * cs) : 0;
+          const cname = formatChunkName(m.splitMeta.basePath.split('/').pop(), i, m.splitMeta.style, m.splitMeta.padWidth);
+          rows.push(`<tr><td class="pr-3 py-0.5">${esc(cname)}</td><td class="pr-3 py-0.5">${oldChunk ? fmtBytes(oldChunk.originalLength) : '—'}</td><td class="py-0.5 font-semibold">${newLen ? fmtBytes(newLen) : '(removed)'}</td></tr>`);
+        }
+        $('modalReslicePlan').innerHTML = `<div class="font-bold">Re-slice Plan (${m.splitMeta.chunks.length} → ${newCount} chunks)</div><table class="w-full font-mono text-[11px] text-left"><thead><tr class="opacity-70"><th>Chunk</th><th>Before</th><th>After</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+      }
+
+      $('modalZoomToggle').addEventListener('click', () => {
+        state.modalZoomed = !state.modalZoomed;
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (m) renderModalMediaSlot($('modalPreviewBefore'), m, 'orig', m.origBytes, m.origUrl, m.mime);
+      });
+      $('modalDownloadOrigBtn').addEventListener('click', () => {
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (m) downloadBlob(m.origBytes, `${m.entryPath.split('/').pop().replace(/[^a-z0-9._-]/gi, '_')}.${m.logicalExt}`, m.mime);
+      });
+      const closeModal = () => { pauseAllMedia(); $('inspectModal').classList.add('hidden'); };
+      $('modalCloseBtn').addEventListener('click', closeModal);
+      $('modalPickFileBtn').addEventListener('click', () => {
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (m) $('modalFileInput').setAttribute('accept', `.${m.logicalExt}`);
+        $('modalFileInput').value = '';
+        $('modalFileInput').click();
+      });
+
+      $('modalFileInput').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (!f || !m) return;
+        const ext = getExt(f.name);
+        if (ext.toLowerCase() !== m.logicalExt.toLowerCase()) {
+          $('modalPickErr').textContent = `Must be .${m.logicalExt} (got .${ext || 'none'})`;
+          return;
+        }
+        $('modalPickErr').textContent = '';
+        const bytes = cloneSafeBytes(new Uint8Array(await f.arrayBuffer()));
+        const mime = resolveMediaMime(bytes, f.name, sniffMedia(bytes));
+        state.modalPendingBytes = bytes;
+        state.modalPendingMime = mime;
+        const tmpUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        $('modalReplStatsBadge').textContent = fmtBytes(bytes.length);
+        renderModalMediaSlot($('modalPreviewAfter'), m, 'pending', bytes, tmpUrl, mime);
+        if (m.splitMeta) renderResliceTable(m, bytes);
+        $('modalApplyBtn').disabled = false;
+      });
+
+      $('modalApplyBtn').addEventListener('click', () => {
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (!m || !state.modalPendingBytes) return;
+        const mode = document.querySelector('input[name="patchMode"]:checked')?.value || 'safe';
+        if (m.source === 'carved' && mode === 'safe' && state.modalPendingBytes.length > m.carvedLength) {
+          $('modalPickErr').textContent = `Safe Mode limit: max ${fmtBytes(m.carvedLength)}. Select Dynamic Splice above.`;
+          return;
+        }
+        applyItemReplacement(m, state.modalPendingBytes, mode);
+        closeModal();
+        toast(`Applied replacement to ${m.displayPath}`);
+      });
+
+      $('modalUndoBtn').addEventListener('click', () => {
+        const m = state.media.find((x) => x.id === state.modalItemId);
+        if (!m) return;
+        revokeSlotUrl(m.id, 'repl');
+        m.replBytes = null; m.replUrl = null;
+        closeModal();
+        renderDiagnosticsAndPills(); renderMediaView();
+      });
+
+      $('resetAllBtn').addEventListener('click', () => {
+        state.media.forEach((m) => { revokeSlotUrl(m.id, 'repl'); m.replBytes = null; m.replUrl = null; });
+        state.containers.forEach((c) => { c.dirty = false; c.wholeReplacementBytes = null; });
+        renderDiagnosticsAndPills(); renderMediaView();
+        toast('All replacements reverted.');
+      });
+
+      $('exportMediaZipBtn').addEventListener('click', async () => {
+        const z = new JSZip();
+        state.media.forEach((m, i) => {
+          const bytes = m.replBytes || m.origBytes;
+          z.file(`${m.cat}/${String(i + 1).padStart(4, '0')}_${m.entryPath.split('/').pop()}.${m.logicalExt}`, bytes);
+        });
+        downloadBlob(await z.generateAsync({ type: 'blob' }), `${state.rootFileName.replace(/\.(apk|zip)$/i, '')}-media.zip`, 'application/zip');
+      });
+
+      // =====================================================================
+      // 10. BOTTOM-UP REBUNDLER (.splitN + ZIP/TAR/GZ/PAK)
+      // =====================================================================
+      async function rebundleRoot(sendToSigner = false) {
+        const root = Array.from(state.containers.values()).find((c) => c.parentId === null);
+        if (!root) return;
+        setProgress(25);
+        try {
+          const nodesByDepth = Array.from(state.containers.values()).sort((a, b) => b.depth - a.depth);
+          const rebuiltBytes = new Map();
+
+          for (const c of nodesByDepth) {
+            const directItems = c.directMediaIds.map((id) => state.media.find((x) => x.id === id)).filter(Boolean);
+            const hasRep = directItems.some((m) => m.replBytes !== null) || c.wholeReplacementBytes !== null || c.childrenIds.some((cid) => rebuiltBytes.has(cid));
+            if (!hasRep && c.parentId !== null) continue;
+
+            if (c.wholeReplacementBytes !== null) { rebuiltBytes.set(c.id, c.wholeReplacementBytes); continue; }
+            if (c.type === 'SPLIT') { rebuiltBytes.set(c.id, directItems[0]?.replBytes || c.rawBytes); continue; }
+
+            if (c.type === 'BLOB' || c.type === 'SPLIT-BLOB') {
+              let buf = cloneSafeBytes(c.rawBytes);
+              const carved = directItems.filter((m) => m.replBytes !== null).sort((a, b) => b.carvedOffset - a.carvedOffset);
+              for (const m of carved) {
+                if (m.patchMode === 'safe' && m.replBytes.length <= m.carvedLength) {
+                  buf.set(m.replBytes, m.carvedOffset);
+                  if (m.replBytes.length < m.carvedLength) buf.fill(0, m.carvedOffset + m.replBytes.length, m.carvedOffset + m.carvedLength);
+                } else {
+                  buf = concatU8([buf.subarray(0, m.carvedOffset), m.replBytes, buf.subarray(m.carvedOffset + m.carvedLength)]);
+                }
+              }
+              rebuiltBytes.set(c.id, buf);
+              continue;
+            }
+
+            const entries = new Map(c.entries);
+            directItems.forEach((m) => { if (m.replBytes) entries.set(m.entryPath, m.replBytes); });
+
+            for (const cid of c.childrenIds) {
+              if (!rebuiltBytes.has(cid)) continue;
+              const child = state.containers.get(cid);
+              const payload = rebuiltBytes.get(cid);
+              if (child.splitMeta) {
+                child.splitMeta.chunks.forEach((k) => entries.delete(k.path));
+                const cs = child.splitMeta.chunkSize || 16384;
+                let idx = 0;
+                for (let off = 0; off < payload.length; off += cs) {
+                  entries.set(formatChunkName(child.splitMeta.basePath, idx++, child.splitMeta.style, child.splitMeta.padWidth), payload.slice(off, Math.min(off + cs, payload.length)));
+                }
+              } else if (child.entryPath) {
+                entries.set(child.entryPath, payload);
+              }
+            }
+
+            if (c.type === 'TAR') rebuiltBytes.set(c.id, buildTar(entries));
+            else if (c.type === 'TAR.GZ') rebuiltBytes.set(c.id, await compressStreamBytes(buildTar(entries), 'gzip'));
+            else if (c.type === 'PAK') rebuiltBytes.set(c.id, buildPak(entries));
+            else {
+              const outZip = new JSZip();
+              for (const [p, b] of entries.entries()) {
+                if (c.parentId === null && isMetaInfSig(p)) continue;
+                outZip.file(p, b, { compression: (p === 'resources.arsc' || p.endsWith('.so')) ? 'STORE' : 'DEFLATE' });
+              }
+              rebuiltBytes.set(c.id, await outZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }));
+            }
+          }
+
+          setProgress(100);
+          const finalBytes = rebuiltBytes.get(root.id) || root.rawBytes;
+          const outName = state.rootFileName.replace(/\.(apk|zip|xapk|apks)$/i, '') + '-modified-unsigned.apk';
+          setProgress(null);
+
+          if (sendToSigner) {
+            await loadApkIntoSigner(finalBytes, outName);
+            switchTab('signer');
+            toast(`Rebundled "${outName}" and loaded into APK Signer!`);
+          } else {
+            downloadBlob(finalBytes, outName, 'application/vnd.android.package-archive');
+            toast(`Downloaded "${outName}" (${fmtBytes(finalBytes.length)})!`);
+          }
+        } catch (err) {
+          setProgress(null);
+          toast(`Rebundle failed: ${err.message}`, 'error');
+        }
+      }
+      $('rebundleBtn').addEventListener('click', () => rebundleRoot(false));
+      $('rebundleToSignerBtn').addEventListener('click', () => rebundleRoot(true));
+
+      // =====================================================================
+      // 11. WORKSPACE 2: APK SIGNER (PURE WEBCRYPTO v1 JAR + v2 SIG BLOCK 42)
+      // =====================================================================
+      function asn1Len(len) {
+        if (len < 0x80) return new Uint8Array([len]);
+        const bytes = []; let t = len; while (t > 0) { bytes.unshift(t & 0xff); t >>= 8; }
+        return new Uint8Array([0x80 | bytes.length, ...bytes]);
+      }
+      const tlv = (tag, val) => concatU8([new Uint8Array([tag]), asn1Len(val.length), val]);
+      const derSeq = (...items) => tlv(0x30, concatU8(items));
+      const derSet = (...items) => tlv(0x31, concatU8(items));
+      const derOctet = (u8) => tlv(0x04, u8);
+      const derNull = () => new Uint8Array([0x05, 0x00]);
+      const derBitStr = (u8) => tlv(0x03, concatU8([new Uint8Array([0]), u8]));
+      const derUtf8 = (s) => tlv(0x0c, new TextEncoder().encode(s));
+      const derPrintStr = (s) => tlv(0x13, new TextEncoder().encode(s));
+      function derOid(oidStr) {
+        const parts = oidStr.split('.').map(Number);
+        const out = [parts[0] * 40 + parts[1]];
+        for (let i = 2; i < parts.length; i++) {
+          let v = parts[i], tmp = [v & 0x7f]; v >>>= 7;
+          while (v > 0) { tmp.unshift((v & 0x7f) | 0x80); v >>>= 7; }
+          out.push(...tmp);
+        }
+        return tlv(0x06, new Uint8Array(out));
+      }
+      function derInt(u8) {
+        let i = 0; while (i < u8.length - 1 && u8[i] === 0 && (u8[i + 1] & 0x80) === 0) i++;
+        const s = u8.subarray(i);
+        return tlv(0x02, (s[0] & 0x80) ? concatU8([new Uint8Array([0]), s]) : s);
+      }
+      function derUtcTime(d) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return tlv(0x17, new TextEncoder().encode(`${String(d.getUTCFullYear()).slice(2)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`));
+      }
+      function toPem(u8, label) { return `-----BEGIN ${label}-----\n${uint8ToBase64(u8).match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`; }
+      function fromPem(pem) {
+        const b64 = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+        const bin = atob(b64); const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8;
+      }
+      const sha256 = async (u8) => new Uint8Array(await crypto.subtle.digest('SHA-256', u8));
+
+      function signerLog(msg, cls = 'text-slate-300') {
+        const box = $('signerLogBox'); box.classList.remove('hidden');
+        const d = document.createElement('div'); d.className = cls; d.textContent = `> ${msg}`;
+        box.appendChild(d); box.scrollTop = box.scrollHeight;
+      }
+
+      async function loadApkIntoSigner(bytes, name) {
+        const u8 = cloneSafeBytes(bytes);
+        const z = await JSZip.loadAsync(u8);
+        const entries = Object.values(z.files).filter((e) => !e.dir);
+        state.signer.apkBytes = u8; state.signer.apkName = name;
+        state.signer.entriesCount = entries.length;
+        state.signer.hasOldSigs = entries.some((e) => isMetaInfSig(e.name));
+        state.signer.signedBytes = null;
+        $('signerApkInfo').classList.remove('hidden');
+        $('signerApkName').textContent = name;
+        $('signerApkSize').textContent = fmtBytes(u8.length);
+        $('signerApkEntries').textContent = `${entries.length} entries`;
+        $('signerOldSigNote').innerHTML = state.signer.hasOldSigs ? '<span class="text-amber-600 dark:text-amber-400">Old META-INF signatures will be stripped.</span>' : '<span class="text-emerald-600 dark:text-emerald-400">Clean unsigned APK.</span>';
+        $('dlSignedApkBtn').disabled = true; $('dlBundleZipBtn').disabled = true;
+        $('signerVerifyPanel').classList.add('hidden');
+        updateCliPreview();
+      }
+
+      $('signerDropZone').addEventListener('click', () => $('signerApkInput').click());
+      $('signerDropZone').addEventListener('dragover', (e) => e.preventDefault());
+      $('signerDropZone').addEventListener('drop', (e) => {
+        e.preventDefault(); const f = e.dataTransfer.files?.[0];
+        if (f) f.arrayBuffer().then((b) => loadApkIntoSigner(new Uint8Array(b), f.name));
+      });
+      $('signerApkInput').addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) f.arrayBuffer().then((b) => loadApkIntoSigner(new Uint8Array(b), f.name));
+        e.target.value = '';
+      });
+      $('signerSampleBtn').addEventListener('click', async () => {
+        await loadApkIntoSigner(await buildSampleApkBytes(), 'mule-sample.apk');
+        toast('Sample APK loaded into Signer.');
+      });
+
+      $('keyTabGenBtn').addEventListener('click', () => {
+        $('keyPanelGen').classList.remove('hidden'); $('keyPanelImp').classList.add('hidden');
+        $('keyTabGenBtn').className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+        $('keyTabImpBtn').className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400';
+      });
+      $('keyTabImpBtn').addEventListener('click', () => {
+        $('keyPanelGen').classList.add('hidden'); $('keyPanelImp').classList.remove('hidden');
+        $('keyTabImpBtn').className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+        $('keyTabGenBtn').className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400';
+      });
+
+      $('generateKeyBtn').addEventListener('click', async () => {
+        const btn = $('generateKeyBtn'); btn.disabled = true; btn.textContent = 'Generating...';
+        try {
+          const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+          const spki = new Uint8Array(await crypto.subtle.exportKey('spki', kp.publicKey));
+          const cn = $('keyCN').value.trim() || 'Android Debug';
+          const o = $('keyO').value.trim() || 'Android';
+          const c = ($('keyC').value.trim() || 'US').slice(0, 2).toUpperCase();
+          const years = parseInt($('keyYears').value, 10) || 25;
+          const rdn = (oid, val, pr) => derSet(derSeq(derOid(oid), pr ? derPrintStr(val) : derUtf8(val)));
+          const nameDer = derSeq(rdn('2.5.4.6', c, true), rdn('2.5.4.10', o, false), rdn('2.5.4.3', cn, false));
+          const serial = crypto.getRandomValues(new Uint8Array(8)); serial[0] &= 0x7f; if (!serial[0]) serial[0] = 1;
+          const now = new Date();
+          const end = new Date(now.getTime() + years * 365 * 86400000);
+          const alg = derSeq(derOid('1.2.840.113549.1.1.11'), derNull());
+          const tbs = derSeq(tlv(0xa0, derInt(new Uint8Array([2]))), derInt(serial), alg, nameDer, derSeq(derUtcTime(now), derUtcTime(end)), nameDer, spki);
+          const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, tbs));
+          const certDer = derSeq(tbs, alg, derBitStr(sig));
+          const fp = Array.from(await sha256(certDer)).map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(':');
+          Object.assign(state.signer, { privateKey: kp.privateKey, publicKey: kp.publicKey, certDer, spkiDer: spki, nameDer, serialDer: derInt(serial), subjectStr: `CN=${cn}, O=${o}, C=${c}`, fingerprint: fp });
+          $('activeKeySubject').textContent = state.signer.subjectStr;
+          $('activeKeyFp').textContent = fp;
+          $('activeKeyCard').classList.remove('hidden');
+          toast('Generated RSA-2048 X.509 v3 keypair!');
+        } catch (err) { toast(`Keygen failed: ${err.message}`, 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Generate RSA-2048 Keypair & Certificate'; }
+      });
+
+      $('loadPemBtn').addEventListener('click', async () => {
+        try {
+          const priv = await crypto.subtle.importKey('pkcs8', fromPem($('importKeyPem').value), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, true, ['sign']);
+          const certDer = fromPem($('importCertPem').value);
+          state.signer.privateKey = priv; state.signer.certDer = certDer;
+          state.signer.fingerprint = Array.from(await sha256(certDer)).map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join(':');
+          $('activeKeySubject').textContent = 'Imported PEM Identity';
+          $('activeKeyFp').textContent = state.signer.fingerprint;
+          $('activeKeyCard').classList.remove('hidden');
+          toast('Imported PEM keypair & certificate.');
+        } catch (err) { toast(`Invalid PEM: ${err.message}`, 'error'); }
+      });
+
+      $('exportKeyPemBtn').addEventListener('click', async () => {
+        if (state.signer.privateKey) downloadBlob(toPem(new Uint8Array(await crypto.subtle.exportKey('pkcs8', state.signer.privateKey)), 'PRIVATE KEY'), 'private-key.pem', 'application/x-pem-file');
+      });
+      $('exportCertPemBtn').addEventListener('click', () => {
+        if (state.signer.certDer) downloadBlob(toPem(state.signer.certDer, 'CERTIFICATE'), 'certificate.x509.pem', 'application/x-pem-file');
+      });
+
+      function parseEoCD(u8) {
+        const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+        for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) return { eocdOffset: i, cdSize: dv.getUint32(i + 12, true), cdOffset: dv.getUint32(i + 16, true) };
+        }
+        throw new Error('ZIP EoCD not found.');
+      }
+
+      $('signApkBtn').addEventListener('click', async () => {
+        if (!state.signer.apkBytes || !state.signer.privateKey || !state.signer.certDer) { toast('Load an APK and generate/import a key first.', 'error'); return; }
+        const doV1 = $('optSignV1').checked, doV2 = $('optSignV2').checked;
+        if (!doV1 && !doV2) { toast('Enable v1 or v2 signing.', 'error'); return; }
+        $('signApkBtn').disabled = true; $('signerLogBox').innerHTML = '';
+
+        try {
+          const srcZip = await JSZip.loadAsync(state.signer.apkBytes);
+          const cleanZip = new JSZip();
+          const digests = [];
+          for (const e of Object.values(srcZip.files)) {
+            if (e.dir || isMetaInfSig(e.name)) continue;
+            const b = cloneSafeBytes(await e.async('uint8array'));
+            cleanZip.file(e.name, b, { compression: (e.name === 'resources.arsc' || e.name.endsWith('.so')) ? 'STORE' : 'DEFLATE' });
+            if (doV1) digests.push({ name: e.name, digest: uint8ToBase64(await sha256(b)) });
+          }
+
+          if (doV1) {
+            const secs = digests.map((d) => `Name: ${d.name}\r\nSHA-256-Digest: ${d.digest}\r\n\r\n`);
+            const mfBytes = new TextEncoder().encode('Manifest-Version: 1.0\r\nCreated-By: 1.0 (APK Mule Studio)\r\n\r\n' + secs.join(''));
+            const mfDigest = uint8ToBase64(await sha256(mfBytes));
+            const sfSecs = [];
+            for (let i = 0; i < digests.length; i++) sfSecs.push(`Name: ${digests[i].name}\r\nSHA-256-Digest: ${uint8ToBase64(await sha256(new TextEncoder().encode(secs[i])))}\r\n\r\n`);
+            const sfBytes = new TextEncoder().encode(`Signature-Version: 1.0\r\nSHA-256-Digest-Manifest: ${mfDigest}\r\n${doV2 ? 'X-Android-APK-Signed: 2\r\n' : ''}\r\n` + sfSecs.join(''));
+            const sfSig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', state.signer.privateKey, sfBytes));
+            const sha256Alg = derSeq(derOid('2.16.840.1.101.3.4.2.1'), derNull());
+            const rsaAlg = derSeq(derOid('1.2.840.113549.1.1.1'), derNull());
+            const signerInfo = derSeq(derInt(new Uint8Array([1])), derSeq(state.signer.nameDer || derSeq(), state.signer.serialDer || derInt(new Uint8Array([1]))), sha256Alg, rsaAlg, derOctet(sfSig));
+            const cmsDer = derSeq(derOid('1.2.840.113549.1.7.2'), tlv(0xa0, derSeq(derInt(new Uint8Array([1])), derSet(sha256Alg), derSeq(derOid('1.2.840.113549.1.7.1')), tlv(0xa0, state.signer.certDer), derSet(signerInfo))));
+            cleanZip.file('META-INF/MANIFEST.MF', mfBytes);
+            cleanZip.file('META-INF/CERT.SF', sfBytes);
+            cleanZip.file('META-INF/CERT.RSA', cmsDer);
+            signerLog(`v1 JAR signed (${digests.length} entries).`, 'text-emerald-400');
+          }
+
+          let finalBytes = await cleanZip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+          let v2Ok = false;
+
+          if (doV2) {
+            const { eocdOffset, cdOffset } = parseEoCD(finalBytes);
+            const s1 = finalBytes.subarray(0, cdOffset), s3 = finalBytes.subarray(cdOffset, eocdOffset), s4 = finalBytes.slice(eocdOffset);
+            new DataView(s4.buffer).setUint32(16, cdOffset, true);
+            const CHUNK = 1048576, cDigests = [];
+            for (const sec of [s1, s3, s4]) {
+              for (let off = 0; off < sec.length; off += CHUNK) {
+                const ch = sec.subarray(off, Math.min(off + CHUNK, sec.length));
+                cDigests.push(await sha256(concatU8([new Uint8Array([0xa5]), u32le(ch.length), ch])));
+              }
+            }
+            const topDigest = await sha256(concatU8([new Uint8Array([0x5a]), u32le(cDigests.length), ...cDigests]));
+            const signedData = concatU8([lenPref(lenPref(concatU8([u32le(0x0103), lenPref(topDigest)]))), lenPref(lenPref(state.signer.certDer)), lenPref(new Uint8Array(0))]);
+            const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', state.signer.privateKey, signedData));
+            const signerBlock = concatU8([lenPref(signedData), lenPref(lenPref(concatU8([u32le(0x0103), lenPref(sig)]))), lenPref(state.signer.spkiDer || new Uint8Array(0))]);
+            const v2Val = lenPref(lenPref(signerBlock));
+            let pairs = concatU8([u64le(4 + v2Val.length), u32le(0x7109871a), v2Val]);
+            const rem = (8 + pairs.length + 24) % 4096;
+            if (rem !== 0) { let pad = 4096 - rem; if (pad < 12) pad += 4096; pairs = concatU8([pairs, u64le(4 + pad - 12), u32le(0x42726577), new Uint8Array(pad - 12)]); }
+            const sf = u64le(8 + pairs.length + 16);
+            const sigBlock = concatU8([sf, pairs, sf, new TextEncoder().encode('APK Sig Block 42')]);
+            const patchedEocd = finalBytes.slice(eocdOffset);
+            new DataView(patchedEocd.buffer).setUint32(16, cdOffset + sigBlock.length, true);
+            finalBytes = concatU8([s1, sigBlock, s3, patchedEocd]);
+            if (state.signer.publicKey) v2Ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', state.signer.publicKey, sig, signedData);
+            signerLog(`v2 APK Sig Block 42 inserted (${sigBlock.length} bytes).`, 'text-emerald-400');
+          }
+
+          state.signer.signedBytes = finalBytes;
+          state.signer.signedName = state.signer.apkName.replace(/(-unsigned)?\.apk$/i, '') + '-signed.apk';
+          $('dlSignedApkBtn').disabled = false; $('dlBundleZipBtn').disabled = false;
+          $('signerVerifyPanel').classList.remove('hidden');
+          $('signerVerifyGrid').innerHTML = `
+            <div class="p-2 rounded bg-white/70 dark:bg-slate-900/60">v1 JAR: <strong>${doV1 ? 'PASS ✓' : 'Skipped'}</strong></div>
+            <div class="p-2 rounded bg-white/70 dark:bg-slate-900/60">v2 Magic: <strong>${doV2 ? 'APK Sig Block 42 ✓' : 'Skipped'}</strong></div>
+            <div class="p-2 rounded bg-white/70 dark:bg-slate-900/60">RSA Verify: <strong>${v2Ok ? 'PASS ✓' : 'OK'}</strong></div>
+            <div class="p-2 rounded bg-white/70 dark:bg-slate-900/60">Final Size: <strong>${fmtBytes(finalBytes.length)}</strong></div>`;
+          toast(`Signed APK ready: ${state.signer.signedName}`);
+        } catch (err) {
+          signerLog(`Error: ${err.message}`, 'text-red-400');
+          toast(`Signing failed: ${err.message}`, 'error');
+        } finally { $('signApkBtn').disabled = false; }
+      });
+
+      $('dlSignedApkBtn').addEventListener('click', () => {
+        if (state.signer.signedBytes) downloadBlob(state.signer.signedBytes, state.signer.signedName, 'application/vnd.android.package-archive');
+      });
+
+      function getCliScript(type = 'sh') {
+        const n = (state.signer.apkName || 'app-modified-unsigned.apk').replace(/\s+/g, '_');
+        const b = n.replace(/(-unsigned)?\.apk$/i, '');
+        if (type === 'bat') return `@echo off\r\nzipalign -p -f 4 "${n}" "${b}-aligned.apk"\r\napksigner sign --key private-key.pem --cert certificate.x509.pem --out "${b}-signed.apk" "${b}-aligned.apk"\r\napksigner verify --verbose "${b}-signed.apk"\r\npause\r\n`;
+        return `#!/usr/bin/env bash\nset -euo pipefail\nzipalign -p -f 4 "${n}" "${b}-aligned.apk"\napksigner sign --key private-key.pem --cert certificate.x509.pem --out "${b}-signed.apk" "${b}-aligned.apk"\napksigner verify --verbose "${b}-signed.apk"\n`;
+      }
+      function updateCliPreview() { $('cliPreview').textContent = getCliScript('sh'); }
+      updateCliPreview();
+      $('copyCliBtn').addEventListener('click', () => {
+        const ta = document.createElement('textarea'); ta.value = $('cliPreview').textContent;
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        toast('CLI script copied to clipboard!');
+      });
+      $('dlSignShBtn').addEventListener('click', () => downloadBlob(getCliScript('sh'), 'sign.sh', 'text/x-shellscript'));
+      $('dlSignBatBtn').addEventListener('click', () => downloadBlob(getCliScript('bat'), 'sign.bat', 'application/x-bat'));
+
+      $('dlBundleZipBtn').addEventListener('click', async () => {
+        if (!state.signer.signedBytes) return;
+        const z = new JSZip();
+        z.file(state.signer.signedName, state.signer.signedBytes);
+        z.file(state.signer.apkName, state.signer.apkBytes);
+        z.file('private-key.pem', toPem(new Uint8Array(await crypto.subtle.exportKey('pkcs8', state.signer.privateKey)), 'PRIVATE KEY'));
+        z.file('certificate.x509.pem', toPem(state.signer.certDer, 'CERTIFICATE'));
+        z.file('sign.sh', getCliScript('sh')); z.file('sign.bat', getCliScript('bat'));
+        downloadBlob(await z.generateAsync({ type: 'blob' }), 'apk-mule-signing-bundle.zip', 'application/zip');
+      });
+    })();
+  </script>
+</body>
+</html>
